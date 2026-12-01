@@ -27,6 +27,17 @@ Evidências de chamadas reais (30/nov/2026, credencial de teste, API `https://ap
 
 - `POST /v1/orders/{id}/refund` com `{}` (total) ou `transactions` (parcial). Cartão: funciona, pedido vai a `refunded`.
 - **Pix no sandbox: HTTP 500 `internal_error`** e o reembolso fica registrado com `status:"failed"` no pedido. Provável limitação do sandbox; repetir em produção com valor mínimo antes da 1.0. O plugin deve tratar o 500 como "tente de novo" e **não** marcar o pedido como reembolsado.
+- Corpo parcial: `{"transactions":[{"id":"PAY…","amount":"5.00"}]}` (id do pagamento, valor em string). Os reembolsos voltam em `transactions.refunds[]`; o pedido fica `processed/partially_refunded` até somar o total, quando vira `refunded`. Repetir depois de reembolsado por inteiro: 409 `order_already_refunded`.
+- Chave de idempotência do reembolso inclui o valor já reembolsado e o valor pedido (`refund_<já>_<valor>`); a tentativa só sobe em falha.
+
+## Cancelamento e expiração (Fase 2, medido em 01/dez/2026)
+
+- `POST /v1/orders/{id}/cancel` com corpo `{}` cancela pedido Pix pendente (`canceled`). O cliente HTTP precisa enviar `{}` e não corpo vazio.
+- `expiration_time` do pagamento é duração ISO-8601 (`PT1H30M`, `P1D`), de 30 min a 30 dias. O plugin agenda o cron 60 s depois do vencimento; ele reconsulta antes de cancelar e reagenda 10 min depois se a API falhar.
+- Recusa 402 traz o pedido inteiro em `data` (útil para registrar o motivo).
+- Reconsulta de pedido inexistente: 404. No webhook isso responde 200 (evita reentrega infinita); qualquer outra falha responde 500 para o Mercado Pago tentar de novo.
+- Entrega do webhook de pedido sai logo após criar o pedido Pix, sem pagamento; o plugin só age depois da reconsulta.
+- Validado ao vivo no site de teste: criação do Pix, QR na página de obrigado, polling (403 com chave errada), webhooks reais aceitos, assinatura inválida/ausente recusada (401), cancelamento por expiração, reembolso de pedido não pago recusado. Simulados sobre o objeto da API (sem pagar): pago, pago a menor (fica `on-hold`), reembolso parcial e total (sem duplicar no Woo), chargeback (uma nota), `failed`, `waiting_retry` (ignorado), `external_reference` ou id divergentes (ignorados). **Não validado:** pagamento real do Pix e reembolso real (o sandbox não paga Pix e responde 500 ao reembolsar).
 
 ## 3DS (documentação oficial, lida em 30/nov)
 
