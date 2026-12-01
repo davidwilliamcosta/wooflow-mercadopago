@@ -1,9 +1,29 @@
-/* Formulário de cartão do Mercado Pago. Usa as cores do tema (herda), só com reserva. */
-.wfmp-card { margin: 0.75em 0 0; }
+/* Formulário de cartão do Mercado Pago. Usa as cores do tema (herda), só com reserva. Mesma linha visual do WooFlow Stone. */
+.wfmp-card { margin: 0.75em 0 0; max-width: 100%; }
+.wfmp-card [hidden] { display: none !important; }
+.wfmp-card__description { margin: 0 0 1.2em; font-weight: 600; }
+.wfmp-card__description p { margin: 0; }
+
+/* Bandeiras aceitas */
+.wfmp-card__brands { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.wfmp-card__brand {
+	width: 44px;
+	height: 28px;
+	border: 1px solid var(--wfmp-border, #d1d5db);
+	border-radius: 4px;
+	background: #fff no-repeat center / 38px 22px;
+	opacity: 0.75;
+	transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+.wfmp-card__brand.is-active { opacity: 1; transform: translateY(-1px); border-color: var(--wfmp-accent, #2563eb); }
+.wfmp-card__brand-label { display: block; margin-top: 6px; color: #6b7280; font-size: 12px; }
+
+/* Campos */
 .wfmp-card__row { margin: 0 0 0.9em; }
 .wfmp-card__row label { display: block; margin-bottom: 0.3em; font-size: 0.9em; }
+.wfmp-card__row .required { color: #b32d2e; }
 .wfmp-card__row input,
-.wfmp-card__row select { width: 100%; box-sizing: border-box; }
+.wfmp-card__row select { width: 100%; max-width: 100%; box-sizing: border-box; }
 .wfmp-card__split { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75em; }
 .wfmp-card__secure {
 	display: block;
@@ -16,8 +36,37 @@
 	overflow: hidden;
 }
 .wfmp-card__secure iframe { height: 2.6em !important; }
+
+/* Documento: vem do checkout e fica escondido; este aviso é o que sobra */
+.wfmp-card__doc-note { margin: 0 0 0.9em; font-size: 12px; color: #6b7280; }
+.wfmp-card .wfmp-card__link {
+	display: inline;
+	width: auto;
+	min-height: 0;
+	margin: 0 0 0 4px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: normal;
+	text-transform: none;
+	text-decoration: underline;
+	cursor: pointer;
+}
+
 .wfmp-card__status { margin: 0.5em 0; font-size: 0.9em; opacity: 0.8; }
 .wfmp-card__errors { margin: 0.5em 0; padding: 0.6em 0.8em; border-left: 3px solid var(--wfmp-error, #b32d2e); background: rgba(179, 45, 46, 0.08); }
 .wfmp-card__sandbox { margin: 0 0 0.75em; padding: 0.5em 0.7em; border-radius: 4px; background: rgba(0, 0, 0, 0.05); font-size: 0.85em; }
+.wfmp-card__footer { margin: 10px 0 0; font-size: 12px; color: #888; }
 .wfmp-blocks__description { margin: 0 0 0.75em; }
+
+/* Informação dos métodos sem campos (Pix e boleto) */
+.wfmp-info { margin: 0.75em 0 0; padding: 10px 14px; border-left: 3px solid var(--wfmp-accent, #2563eb); border-radius: 0 4px 4px 0; background: rgba(37, 99, 235, 0.06); font-size: 13px; }
+
+/* Ícone do método ao lado do título (o do WooCommerce) */
+.wc_payment_method label img[src*="wooflow-mercadopago"] { width: 24px; height: 24px; max-height: 24px; vertical-align: middle; margin-left: 6px; float: none; }
+
 @media (max-width: 480px) { .wfmp-card__split { grid-template-columns: 1fr; } }

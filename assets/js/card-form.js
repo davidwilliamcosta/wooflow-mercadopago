@@ -54,6 +54,22 @@
 		return seen.join( ' ' );
 	}
 
+	/** CPF/CNPJ que o cliente já informou no checkout (11 ou 14 dígitos), ou texto vazio. */
+	var DOC_FIELDS = [ '#billing_cpf', '#billing_cnpj', '#billing_document', '#billing_cpf_cnpj', 'input[name="billing_cpf"]', 'input[name="billing_cnpj"]', 'input[name="billing_document"]' ];
+
+	function checkoutDocument() {
+		for ( var i = 0; i < DOC_FIELDS.length; i++ ) {
+			var el = document.querySelector( DOC_FIELDS[ i ] );
+			var digits = el && typeof el.value === 'string' ? el.value.replace( /\D/g, '' ) : '';
+			if ( digits.length === 11 || digits.length === 14 ) { return digits; }
+		}
+		return '';
+	}
+
+	function fire( el, type ) {
+		el.dispatchEvent( new Event( type, { bubbles: true } ) );
+	}
+
 	function Card( cfg ) {
 		this.cfg = cfg;
 		this.s = cfg.strings || {};
@@ -123,8 +139,13 @@
 							if ( err ) { return reject( err ); }
 							resolve();
 						},
-						onPaymentMethodsReceived: function ( err, methods ) { self.methods = err || ! methods ? [] : methods; },
-						onBinChange: function ( bin ) { if ( ! bin || bin.length < 6 ) { self.methods = []; } },
+						onPaymentMethodsReceived: function ( err, methods ) {
+							self.methods = err || ! methods ? [] : methods;
+							self.showBrand( self.methods.length ? self.methods[ 0 ] : null );
+						},
+						onBinChange: function ( bin ) {
+							if ( ! bin || bin.length < 6 ) { self.methods = []; self.showBrand( null ); }
+						},
 						onInstallmentsReceived: function ( err, data ) {
 							if ( err ) { return; }
 							self.capInstallments();
@@ -140,11 +161,84 @@
 			self.mounted = true;
 			self.status( '' );
 			self.error( '' );
+			self.bindDocument();
+			return self.syncDocument();
 		} ).catch( function () {
 			self.status( '' );
 			self.error( self.s.loadFail );
 		} ).then( function () { self.pending = null; } );
 		return this.pending;
+	};
+
+	/** Marca a bandeira detectada nas fichas e no texto abaixo do número. */
+	Card.prototype.showBrand = function ( method ) {
+		var id = method && method.id ? String( method.id ) : '';
+		var name = method && method.name ? String( method.name ) : '';
+		Array.prototype.forEach.call( document.querySelectorAll( '[data-wfmp-brand]' ), function ( chip ) {
+			chip.classList.toggle( 'is-active', !! id && chip.getAttribute( 'data-wfmp-brand' ) === id );
+		} );
+		var label = document.querySelector( '[data-wfmp-brand-label]' );
+		if ( label ) { label.textContent = ( this.s.brand || '' ) + ' ' + ( name || this.s.detect || '' ); }
+	};
+
+	/** O cliente pode trocar o documento sozinho: "o titular é outra pessoa?". */
+	Card.prototype.bindDocument = function () {
+		var self = this;
+		var btn = document.querySelector( '[data-wfmp-doc-other]' );
+		if ( ! btn || btn.getAttribute( 'data-wfmp-bound' ) === '1' ) { return; }
+		btn.setAttribute( 'data-wfmp-bound', '1' );
+		btn.addEventListener( 'click', function () {
+			var row = document.querySelector( '[data-wfmp-doc]' );
+			var note = document.querySelector( '[data-wfmp-doc-note]' );
+			var input = document.getElementById( IDS.identificationNumber );
+			if ( row ) { row.hidden = false; row.setAttribute( 'data-wfmp-manual', '1' ); }
+			if ( note ) { note.hidden = true; }
+			if ( input ) { input.value = ''; fire( input, 'input' ); input.focus(); }
+			self.error( '' );
+		} );
+	};
+
+	/** Mostra os campos do documento (faltou o do checkout ou o cliente pediu outro). */
+	Card.prototype.revealDocument = function () {
+		var row = document.querySelector( '[data-wfmp-doc]' );
+		var note = document.querySelector( '[data-wfmp-doc-note]' );
+		if ( row ) { row.hidden = false; }
+		if ( note ) { note.hidden = true; }
+	};
+
+	/**
+	 * Usa o CPF/CNPJ que o cliente já digitou no checkout e esconde os campos.
+	 * Sem documento válido lá (ou sem o tipo na lista do Mercado Pago), os
+	 * campos continuam à vista para ele preencher.
+	 */
+	Card.prototype.syncDocument = function () {
+		var self = this;
+		var row = document.querySelector( '[data-wfmp-doc]' );
+		var note = document.querySelector( '[data-wfmp-doc-note]' );
+		var select = document.getElementById( IDS.identificationType );
+		var input = document.getElementById( IDS.identificationNumber );
+		if ( ! row || ! select || ! input || row.getAttribute( 'data-wfmp-manual' ) === '1' ) { return Promise.resolve(); }
+
+		var digits = checkoutDocument();
+		if ( ! digits ) { self.revealDocument(); return Promise.resolve(); }
+
+		var wanted = digits.length === 14 ? 'CNPJ' : 'CPF';
+		return waitFor( function () { return select.options.length > 0; }, 4000 ).then( function () {
+			var found = false;
+			Array.prototype.forEach.call( select.options, function ( opt ) {
+				if ( String( opt.value ).toUpperCase() === wanted || String( opt.text ).toUpperCase() === wanted ) {
+					select.value = opt.value;
+					found = true;
+				}
+			} );
+			if ( ! found ) { return self.revealDocument(); }
+			fire( select, 'change' );
+			input.value = digits;
+			fire( input, 'input' );
+			fire( input, 'change' );
+			row.hidden = true;
+			if ( note ) { note.hidden = false; }
+		}, function () { self.revealDocument(); } );
 	};
 
 	/** Corta as parcelas além do máximo configurado na loja. */
@@ -175,7 +269,9 @@
 		if ( ! this.form || ! this.mounted ) {
 			return Promise.reject( { mpMessage: this.s.loadFail } );
 		}
-		return this.form.createCardToken().then( function ( res ) {
+		return this.syncDocument().then( function () {
+			return self.form.createCardToken();
+		} ).then( function ( res ) {
 			var data = self.form.getCardFormData() || {};
 			var token = ( res && res.token ) || data.token || '';
 			var method = data.paymentMethodId || '';
@@ -195,7 +291,9 @@
 				wfmp_device: typeof w.MP_DEVICE_SESSION_ID === 'string' ? w.MP_DEVICE_SESSION_ID : ''
 			};
 		} ).catch( function ( err ) {
-			throw { mpMessage: messageFrom( err, self.s ) };
+			var msg = messageFrom( err, self.s );
+			if ( msg.indexOf( self.s.document ) !== -1 ) { self.revealDocument(); }
+			throw { mpMessage: msg };
 		} );
 	};
 

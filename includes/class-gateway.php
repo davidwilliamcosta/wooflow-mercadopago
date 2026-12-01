@@ -11,6 +11,7 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 
 	public function __construct() {
 		$this->id                 = 'dw_mercadopago';
+		$this->icon               = self::icon_url( 'card' );
 		$this->method_title       = __( 'Mercado Pago — Cartão de crédito', 'wooflow-mercadopago' );
 		$this->method_description = __( 'Cartão pela API de pedidos do Mercado Pago. As credenciais deste método valem também para Pix e boleto.', 'wooflow-mercadopago' );
 		$this->has_fields         = true;
@@ -126,7 +127,7 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 	public function payment_fields(): void {
 		$description = trim( (string) $this->get_description() );
 		if ( '' !== $description ) {
-			echo wp_kses_post( wpautop( wptexturize( $description ) ) );
+			echo '<div class="wfmp-card__description">' . wp_kses_post( wpautop( wptexturize( $description ) ) ) . '</div>';
 		}
 		echo WFMP_Card_Form::markup( 'production' !== WFMP_API::environment() && current_user_can( 'manage_woocommerce' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- marcação própria, já escapada.
 	}

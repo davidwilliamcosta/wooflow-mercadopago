@@ -8,6 +8,7 @@ class WFMP_Gateway_Boleto extends WFMP_Gateway_Base {
 
 	public function __construct() {
 		$this->id                 = 'dw_mercadopago_boleto';
+		$this->icon               = self::icon_url( 'boleto' );
 		$this->method_title       = __( 'Mercado Pago — Boleto', 'wooflow-mercadopago' );
 		$this->method_description = __( 'Boleto bancário com confirmação pelo webhook do Mercado Pago.', 'wooflow-mercadopago' );
 		$this->has_fields         = false;
@@ -47,6 +48,10 @@ class WFMP_Gateway_Boleto extends WFMP_Gateway_Base {
 	}
 
 	/** Boleto só vale em reais e a partir do mínimo da Orders. */
+	protected function info_text(): string {
+		return __( 'Ao finalizar o pedido, o boleto será emitido com linha digitável e PDF. A compra é liberada depois da compensação.', 'wooflow-mercadopago' );
+	}
+
 	public function is_available() {
 		if ( 'BRL' !== get_woocommerce_currency() ) {
 			return false;
@@ -102,9 +107,23 @@ class WFMP_Gateway_Boleto extends WFMP_Gateway_Base {
 		} catch ( WFMP_Exception $e ) {
 			$order->update_meta_data( '_mercadopago_attempt', (string) ( $attempt + 1 ) );
 			$order->save();
-			WFMP_Logger::log( sprintf( 'Pedido %d: criação do boleto falhou: %s', $order->get_id(), $e->getMessage() ), 'error' );
+			// A 402 devolve o pedido com o `status_detail` do pagamento: é o único rastro do motivo.
+			$data    = $e->data();
+			$pay     = $data['transactions']['payments'][0] ?? array();
+			$reason  = is_array( $pay ) ? trim( ( $pay['status'] ?? '' ) . '/' . ( $pay['status_detail'] ?? '' ), '/' ) : '';
+			WFMP_Logger::log(
+				sprintf( 'Pedido %d: criação do boleto falhou (HTTP %d%s): %s', $order->get_id(), $e->http_status(), '' !== $reason ? ', ' . $reason : '', $e->getMessage() ),
+				'error'
+			);
+			$order->add_order_note(
+				sprintf(
+					/* translators: %s: motivo devolvido pelo Mercado Pago. */
+					__( 'Mercado Pago: não foi possível gerar o boleto. %s', 'wooflow-mercadopago' ),
+					'' !== $reason ? $reason : $e->getMessage()
+				)
+			);
 			wc_add_notice(
-				$e->is_safe_for_customer() ? $e->getMessage() : __( 'Não foi possível gerar o boleto agora. Tente novamente em instantes.', 'wooflow-mercadopago' ),
+				$e->is_safe_for_customer() ? $e->getMessage() : WFMP_Messages::boleto_failure( 0 === $e->http_status() || $e->http_status() >= 500 ),
 				'error'
 			);
 			return array( 'result' => 'fail' );

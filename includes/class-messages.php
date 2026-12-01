@@ -49,6 +49,17 @@ class WFMP_Messages {
 		}
 	}
 
+	/**
+	 * Falha ao gerar o boleto. Os pontos que mais derrubam a emissão são o CPF/CNPJ
+	 * e o endereço de cobrança; o texto aponta para eles e oferece Pix ou cartão.
+	 */
+	public static function boleto_failure( bool $technical ): string {
+		if ( $technical ) {
+			return __( 'Não foi possível gerar o boleto agora. Tente novamente em instantes ou pague com Pix ou cartão.', 'wooflow-mercadopago' );
+		}
+		return __( 'O Mercado Pago não conseguiu gerar o boleto. Confira o CPF/CNPJ e o endereço de cobrança (CEP, rua, número, bairro, cidade e estado) ou pague com Pix ou cartão.', 'wooflow-mercadopago' );
+	}
+
 	/** Número de parcelas entre 1 e o máximo configurado (1 a 24). */
 	public static function clamp_installments( $value, int $max ): int {
 		$max = max( 1, min( 24, $max ) );

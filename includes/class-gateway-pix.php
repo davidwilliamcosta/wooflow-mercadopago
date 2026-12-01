@@ -8,6 +8,7 @@ class WFMP_Gateway_Pix extends WFMP_Gateway_Base {
 
 	public function __construct() {
 		$this->id                 = 'dw_mercadopago_pix';
+		$this->icon               = self::icon_url( 'pix' );
 		$this->method_title       = __( 'Mercado Pago — Pix', 'wooflow-mercadopago' );
 		$this->method_description = __( 'Pix com QR Code e confirmação pelo webhook do Mercado Pago.', 'wooflow-mercadopago' );
 		$this->has_fields         = false;
@@ -45,6 +46,10 @@ class WFMP_Gateway_Pix extends WFMP_Gateway_Base {
 			'debug'            => $this->debug_field(),
 		);
 	}
+	protected function info_text(): string {
+		return __( 'Ao finalizar o pedido, será gerado um QR Code para pagamento via Pix.', 'wooflow-mercadopago' );
+	}
+
 	/** Pix só vale em reais e com valor de pelo menos R$ 0,01. */
 	public function is_available() {
 		if ( 'BRL' !== get_woocommerce_currency() ) {

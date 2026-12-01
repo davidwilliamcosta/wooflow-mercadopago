@@ -18,6 +18,29 @@ abstract class WFMP_Gateway_Base extends WC_Payment_Gateway {
 		return static::READY && parent::is_available();
 	}
 
+	/** Texto de apoio abaixo da descrição, nos métodos sem campos (Pix e boleto). */
+	protected function info_text(): string {
+		return '';
+	}
+
+	/** Descrição em destaque e o aviso do método, no mesmo desenho do cartão. */
+	public function payment_fields(): void {
+		$description = trim( (string) $this->get_description() );
+		if ( '' !== $description ) {
+			echo '<div class="wfmp-card__description">' . wp_kses_post( wpautop( wptexturize( $description ) ) ) . '</div>';
+		}
+		$info = $this->info_text();
+		if ( '' !== $info ) {
+			echo '<p class="wfmp-info">' . esc_html( $info ) . '</p>';
+		}
+		echo '<p class="wfmp-card__footer">' . esc_html__( 'Pagamento 100% seguro via Mercado Pago', 'wooflow-mercadopago' ) . '</p>';
+	}
+
+	/** Endereço do ícone do método (card, pix ou boleto); o mesmo desenho da gaveta do painel. */
+	protected static function icon_url( string $name ): string {
+		return WFMP_URL . 'assets/img/icon/icon-' . $name . '.svg';
+	}
+
 	/** Campos comuns: ativar, título, descrição e log. Os demais métodos somam os seus. */
 	protected function common_fields( string $default_title, string $default_description, string $enable_label ): array {
 		return array(

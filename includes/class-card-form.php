@@ -74,6 +74,8 @@ class WFMP_Card_Form {
 			'document' => __( 'Informe o CPF ou CNPJ do titular do cartão.', 'wooflow-mercadopago' ),
 			'method'   => __( 'Não reconhecemos a bandeira do cartão. Confira o número.', 'wooflow-mercadopago' ),
 			'choose'   => __( 'Escolha o número de parcelas.', 'wooflow-mercadopago' ),
+			'detect'   => __( 'detectando...', 'wooflow-mercadopago' ),
+			'brand'    => __( 'Bandeira:', 'wooflow-mercadopago' ),
 		);
 	}
 
@@ -112,44 +114,69 @@ class WFMP_Card_Form {
 		return $fragments;
 	}
 
+	/** Bandeiras mostradas na marcação: id do Mercado Pago => nome e arquivo. @return array<string,array{name:string,file:string}> */
+	public static function brands(): array {
+		return array(
+			'visa'  => array( 'name' => 'Visa', 'file' => 'visa.svg' ),
+			'master' => array( 'name' => 'Mastercard', 'file' => 'mastercard.svg' ),
+			'elo'   => array( 'name' => 'Elo', 'file' => 'elo.svg' ),
+			'amex'  => array( 'name' => 'American Express', 'file' => 'amex.svg' ),
+		);
+	}
+
 	/** Marcação do formulário. Sem valor, sem dado do pedido. */
 	public static function markup( bool $sandbox = false ): string {
-		$s = self::strings();
+		$s     = self::strings();
+		$req   = ' <span class="required" aria-hidden="true">*</span>';
+		$cards = WFMP_URL . 'assets/img/cards/';
 		ob_start();
 		?>
 		<div class="wfmp-card" data-wfmp-card>
 			<?php if ( $sandbox ) : ?>
 				<p class="wfmp-card__sandbox"><?php esc_html_e( 'Ambiente de teste: nenhuma cobrança real será feita.', 'wooflow-mercadopago' ); ?></p>
 			<?php endif; ?>
+			<div class="wfmp-card__brands" aria-label="<?php esc_attr_e( 'Bandeiras aceitas', 'wooflow-mercadopago' ); ?>">
+				<?php foreach ( self::brands() as $id => $brand ) : ?>
+					<span class="wfmp-card__brand" data-wfmp-brand="<?php echo esc_attr( $id ); ?>" title="<?php echo esc_attr( $brand['name'] ); ?>" style="background-image:url('<?php echo esc_url( $cards . $brand['file'] ); ?>')"></span>
+				<?php endforeach; ?>
+			</div>
 			<div id="wfmp-card-form" class="wfmp-card__form">
 				<div class="wfmp-card__row">
-					<label for="wfmp-cardNumber"><?php esc_html_e( 'Número do cartão', 'wooflow-mercadopago' ); ?></label>
+					<label for="wfmp-cardNumber"><?php esc_html_e( 'Número do cartão', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
 					<div id="wfmp-cardNumber" class="wfmp-card__secure"></div>
+					<small class="wfmp-card__brand-label" data-wfmp-brand-label><?php echo esc_html( $s['brand'] . ' ' . $s['detect'] ); ?></small>
+				</div>
+				<div class="wfmp-card__row">
+					<label for="wfmp-cardholderName"><?php esc_html_e( 'Nome impresso no cartão', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
+					<input id="wfmp-cardholderName" type="text" autocomplete="cc-name" maxlength="60" placeholder="<?php esc_attr_e( 'Nome do titular', 'wooflow-mercadopago' ); ?>">
 				</div>
 				<div class="wfmp-card__split">
 					<div class="wfmp-card__row">
-						<label for="wfmp-expirationDate"><?php esc_html_e( 'Validade', 'wooflow-mercadopago' ); ?></label>
+						<label for="wfmp-expirationDate"><?php esc_html_e( 'Vencimento', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
 						<div id="wfmp-expirationDate" class="wfmp-card__secure"></div>
 					</div>
 					<div class="wfmp-card__row">
-						<label for="wfmp-securityCode"><?php esc_html_e( 'Código de segurança', 'wooflow-mercadopago' ); ?></label>
+						<label for="wfmp-securityCode"><?php esc_html_e( 'CVV', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
 						<div id="wfmp-securityCode" class="wfmp-card__secure"></div>
 					</div>
 				</div>
-				<div class="wfmp-card__row">
-					<label for="wfmp-cardholderName"><?php esc_html_e( 'Nome impresso no cartão', 'wooflow-mercadopago' ); ?></label>
-					<input id="wfmp-cardholderName" type="text" autocomplete="cc-name" maxlength="60">
-				</div>
-				<div class="wfmp-card__split">
-					<div class="wfmp-card__row">
-						<label for="wfmp-identificationType"><?php esc_html_e( 'Documento do titular', 'wooflow-mercadopago' ); ?></label>
-						<select id="wfmp-identificationType"></select>
+				<?php /* O documento do titular costuma ser o que o cliente já digitou no checkout: o script preenche e esconde; só reaparece se faltar ou se ele pedir outro. */ ?>
+				<div class="wfmp-card__doc" data-wfmp-doc>
+					<div class="wfmp-card__split">
+						<div class="wfmp-card__row">
+							<label for="wfmp-identificationType"><?php esc_html_e( 'Documento do titular', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
+							<select id="wfmp-identificationType"></select>
+						</div>
+						<div class="wfmp-card__row">
+							<label for="wfmp-identificationNumber"><?php esc_html_e( 'Número', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
+							<input id="wfmp-identificationNumber" type="text" inputmode="numeric" autocomplete="off" maxlength="18">
+						</div>
 					</div>
-					<div class="wfmp-card__row">
-						<label for="wfmp-identificationNumber"><?php esc_html_e( 'Número', 'wooflow-mercadopago' ); ?></label>
-						<input id="wfmp-identificationNumber" type="text" inputmode="numeric" autocomplete="off" maxlength="18">
-					</div>
 				</div>
+				<p class="wfmp-card__doc-note" data-wfmp-doc-note hidden>
+					<?php esc_html_e( 'Usaremos o CPF/CNPJ informado no checkout.', 'wooflow-mercadopago' ); ?>
+					<button type="button" class="wfmp-card__link" data-wfmp-doc-other><?php esc_html_e( 'O titular do cartão é outra pessoa?', 'wooflow-mercadopago' ); ?></button>
+				</p>
 				<p class="wfmp-card__row wfmp-card__row--issuer" hidden>
 					<label for="wfmp-issuer"><?php esc_html_e( 'Banco emissor', 'wooflow-mercadopago' ); ?></label>
 					<select id="wfmp-issuer"></select>
@@ -161,6 +188,7 @@ class WFMP_Card_Form {
 			</div>
 			<p class="wfmp-card__status" data-wfmp-status role="status" aria-live="polite"><?php echo esc_html( $s['loading'] ); ?></p>
 			<p class="wfmp-card__errors" data-wfmp-errors role="alert" hidden></p>
+			<p class="wfmp-card__footer"><?php esc_html_e( 'Pagamento 100% seguro via Mercado Pago', 'wooflow-mercadopago' ); ?></p>
 			<input type="hidden" name="wfmp_token" value="">
 			<input type="hidden" name="wfmp_method_id" value="">
 			<input type="hidden" name="wfmp_type" value="">
@@ -191,12 +219,14 @@ class WFMP_Card_Form {
 		if ( ! function_exists( 'is_checkout' ) || ! is_checkout() || ( function_exists( 'has_block' ) && self::page_uses_blocks() ) ) {
 			return;
 		}
+		// O visual (descrição, ícone, aviso) serve aos três métodos; os scripts, só ao cartão.
+		wp_enqueue_style( 'wfmp-checkout', WFMP_URL . 'assets/css/checkout.css', array(), WFMP_VERSION );
+
 		$gateway = self::gateway();
 		if ( ! $gateway || 'yes' !== $gateway->enabled || ! self::usable() ) {
 			return;
 		}
 		self::register_vendor_scripts();
-		wp_enqueue_style( 'wfmp-checkout', WFMP_URL . 'assets/css/checkout.css', array(), WFMP_VERSION );
 		wp_enqueue_script( 'wfmp-card', WFMP_URL . 'assets/js/card-form.js', array( self::SDK_HANDLE, self::SECURITY_HANDLE ), WFMP_VERSION, true );
 		wp_enqueue_script( 'wfmp-checkout', WFMP_URL . 'assets/js/checkout.js', array( 'jquery', 'wfmp-card' ), WFMP_VERSION, true );
 		// `wp_localize_script` transformaria número em texto; o JSON inline mantém os tipos.

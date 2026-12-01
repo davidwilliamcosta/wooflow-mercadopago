@@ -88,7 +88,12 @@
 			amount = parseInt( next, 10 ) || amount;
 		}
 		ensure();
+		syncDocument();
 	} );
+
+	// O cliente pode preencher o CPF/CNPJ do checkout depois de o formulário abrir.
+	function syncDocument() { if ( card.attached() ) { card.syncDocument(); } }
+	$( document ).on( 'change blur', '#billing_cpf, #billing_cnpj, #billing_document, #billing_cpf_cnpj', syncDocument );
 
 	// A falha do pedido recarrega o formulário sem perder o que o cliente já digitou.
 	$( document.body ).on( 'checkout_error', function () { clear(); fresh = false; } );
