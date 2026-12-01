@@ -74,3 +74,10 @@ Site de teste, página "pagar pedido" do WooCommerce, MercadoPago.js v2 (`cardFo
 - **Device id:** o plugin envia `X-meli-session-id` (valor de `MP_DEVICE_SESSION_ID`) e a Orders aceitou sem erro; não há como provar que o antifraude o usou no sandbox.
 - **3DS:** com `three_ds=on_fraud_risk` e titular `APRO-CHOK`, token do SDK, o pedido aprovou direto, sem desafio. **Iframe do desafio ainda não validado** (precisa do cartão de teste de 3DS da documentação, ou conta de produção).
 - **Em aberto:** checkout em blocos (o site de teste usa o checkout clássico em etapas do WooFlow Checkout, que não monta o formulário de pagamento do WooCommerce; a página de pagar pedido é o caminho testado).
+
+### Cartão no WooFlow Checkout (em etapas): medido em 01/dez/2026
+
+- O gateway aparece como aba na etapa 4 (Pagamento); o `cardForm` já fica montado (`data-wfmp-mounted=1`) antes da aba ser aberta e continua válido depois.
+- APRO (Visa 4235 6477 2802 5682, 1x): pedido `processing`, nota "pagamento confirmado", retirada agendada preservada.
+- OTHE: pedido `failed`, aviso "O pagamento não foi aprovado. Use outro cartão ou outra forma de pagamento." no topo. O WooFlow Checkout recarrega e volta à etapa 1 com os dados preenchidos (comportamento do checkout, não do gateway).
+- Detalhe de teste: a retirada exige data e horário (dois cliques) antes de liberar a etapa 4.
