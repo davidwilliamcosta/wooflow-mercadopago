@@ -50,7 +50,7 @@ class WFMP_Instructions {
 		$due  = (int) $order->get_meta( WFMP_Sync::META_BOLETO_DUE );
 		$id   = 'wfmp-boleto-' . $order->get_id();
 
-		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:520px;">';
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:100%;box-sizing:border-box;">';
 		echo '<h2 style="margin-top:0">' . esc_html__( 'Pague com boleto', 'wooflow-mercadopago' ) . '</h2>';
 		if ( $due > 0 ) {
 			echo '<p>' . esc_html__( 'Vencimento:', 'wooflow-mercadopago' ) . ' <strong>' . esc_html( wp_date( 'd/m/Y', $due ) ) . '</strong></p>';
@@ -105,7 +105,7 @@ class WFMP_Instructions {
 		$url = (string) $order->get_meta( '_mercadopago_3ds_url' );
 		$id  = 'wfmp-card-wait-' . $order->get_id();
 
-		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:640px;">';
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:100%;box-sizing:border-box;">';
 		echo '<h2 style="margin-top:0">' . esc_html( '' !== $url ? __( 'Confirme o pagamento com seu banco', 'wooflow-mercadopago' ) : __( 'Confirmando o pagamento', 'wooflow-mercadopago' ) ) . '</h2>';
 		if ( '' !== $url && 0 === strpos( $url, 'https://' ) ) {
 			echo '<iframe title="' . esc_attr__( 'Confirmação do banco', 'wooflow-mercadopago' ) . '" src="' . esc_url( $url ) . '" style="width:100%;height:520px;border:0" referrerpolicy="origin" allow="payment"></iframe>';
@@ -184,7 +184,7 @@ class WFMP_Instructions {
 		$expires = (int) $order->get_meta( WFMP_Sync::META_PIX_EXPIRES );
 		$id      = 'wfmp-pix-' . $order->get_id();
 
-		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:420px;">';
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:100%;box-sizing:border-box;">';
 		echo '<h2 style="margin-top:0">' . esc_html__( 'Pague com Pix', 'wooflow-mercadopago' ) . '</h2>';
 		if ( '' !== $qr ) {
 			echo '<p style="text-align:center"><img alt="' . esc_attr__( 'QR Code do Pix', 'wooflow-mercadopago' ) . '" style="max-width:240px;width:100%" src="data:image/png;base64,' . esc_attr( $qr ) . '"></p>';

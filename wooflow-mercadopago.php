@@ -3,7 +3,7 @@
  * Plugin Name:       WooFlow Pagamentos para Mercado Pago
  * Plugin URI:        https://davidwilliam.studio/
  * Description:       Cartão, Pix e boleto no WooCommerce pela API de pedidos (Orders) do Mercado Pago. Plugin independente, sem vínculo com o Mercado Pago. Configurável inteiro pelo painel WooFlow.
- * Version:           0.4.2
+ * Version:           0.4.3
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            David William da Costa
@@ -19,7 +19,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WFMP_VERSION', '0.4.2' );
+define( 'WFMP_VERSION', '0.4.3' );
 define( 'WFMP_FILE', __FILE__ );
 define( 'WFMP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WFMP_URL', plugin_dir_url( __FILE__ ) );

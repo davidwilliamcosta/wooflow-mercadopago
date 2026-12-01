@@ -2,7 +2,7 @@
 
 Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado Pago, com configuração completa no painel WooFlow (contrato `wfa_payment_providers` v1). Sem o painel, configura-se pela tela do WooCommerce.
 
-**Estado: 0.4.2, Fases 1 a 4 prontas** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
+**Estado: 0.4.3, Fases 1 a 4 prontas** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
 
 ## O que faz
 
