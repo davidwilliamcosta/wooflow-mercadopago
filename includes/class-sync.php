@@ -87,6 +87,10 @@ class WFMP_Sync {
 				break;
 		}
 
+		if ( in_array( $state, array( 'failed', 'cancelled', 'refunded', 'chargeback' ), true ) ) {
+			WFMP_Pix_Expiry::unschedule( $order->get_id() );
+		}
+
 		if ( in_array( $state, array( 'paid', 'refunded' ), true ) ) {
 			self::sync_refunds( $order, WFMP_Status::refunded_cents( $mp ) );
 		}

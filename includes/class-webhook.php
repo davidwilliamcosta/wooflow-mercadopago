@@ -11,7 +11,8 @@ defined( 'ABSPATH' ) || exit;
  *
  * Respostas: 401 assinatura inválida ou segredo não configurado; 405/413
  * requisição fora do padrão; 500 se a reconsulta falhar (o Mercado Pago
- * reenvia a cada 15 min); 200 em todo o resto, inclusive pedido não encontrado.
+ * reenvia a cada 15 min); 200 em todo o resto, inclusive pedido não encontrado
+ * (na API ou no Woo).
  */
 class WFMP_Webhook {
 
@@ -54,7 +55,15 @@ class WFMP_Webhook {
 			$data_id
 		);
 		if ( ! $verified ) {
-			WFMP_Logger::log( 'Webhook com assinatura inválida.', 'warning' );
+			WFMP_Logger::log(
+				sprintf(
+					'Webhook com assinatura inválida (cabeçalho %s, x-request-id %s, data.id %s).',
+					'' !== (string) ( $_SERVER['HTTP_X_SIGNATURE'] ?? '' ) ? 'presente' : 'ausente', // phpcs:ignore WordPress.Security
+					'' !== (string) ( $_SERVER['HTTP_X_REQUEST_ID'] ?? '' ) ? 'presente' : 'ausente', // phpcs:ignore WordPress.Security
+					'' !== $data_id ? 'presente' : 'ausente'
+				),
+				'warning'
+			);
 			self::respond( 401, 'invalid signature' );
 		}
 
@@ -72,6 +81,11 @@ class WFMP_Webhook {
 		try {
 			$mp = WFMP_API::account()->get_order( $mp_id );
 		} catch ( WFMP_Exception $e ) {
+			if ( 404 === $e->http_status() ) {
+				// Assinatura válida, mas a API não conhece o pedido (outra conta ou ambiente): reenviar não adianta.
+				WFMP_Logger::log( sprintf( 'Webhook: %s não existe nesta conta.', $mp_id ), 'warning' );
+				self::respond( 200, 'order not found' );
+			}
 			WFMP_Logger::log( 'Webhook: reconsulta falhou: ' . $e->getMessage(), 'error' );
 			self::respond( 500, 'retry later' );
 		}
