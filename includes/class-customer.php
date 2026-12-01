@@ -47,6 +47,79 @@ class WFMP_Customer {
 		return $payer;
 	}
 
+	/**
+	 * Endereço de cobrança no formato do boleto (a Orders exige o bloco inteiro).
+	 *
+	 * @return array{address:array<string,string>,missing:array<int,string>}
+	 */
+	public static function boleto_address( WC_Order $order ): array {
+		$meta = static function ( array $keys ) use ( $order ): string {
+			foreach ( $keys as $key ) {
+				$value = trim( (string) $order->get_meta( $key ) );
+				if ( '' !== $value ) {
+					return $value;
+				}
+			}
+			return '';
+		};
+		return self::build_address(
+			array(
+				'zip'          => $order->get_billing_postcode(),
+				'street'       => $order->get_billing_address_1(),
+				'number'       => $meta( array( '_billing_number', 'billing_number' ) ),
+				'neighborhood' => $meta( array( '_billing_neighborhood', 'billing_neighborhood' ) ),
+				'city'         => $order->get_billing_city(),
+				'state'        => $order->get_billing_state(),
+			)
+		);
+	}
+
+	/**
+	 * Função pura: confere e normaliza os campos do endereço. Sem número vai
+	 * "S/N" (regra da Orders); o que faltar volta em `missing`, com o nome que o
+	 * cliente reconhece.
+	 *
+	 * @param array<string,mixed> $f `zip`, `street`, `number`, `neighborhood`, `city`, `state`.
+	 * @return array{address:array<string,string>,missing:array<int,string>}
+	 */
+	public static function build_address( array $f ): array {
+		$zip          = preg_replace( '/\D/', '', (string) ( $f['zip'] ?? '' ) );
+		$street       = trim( (string) ( $f['street'] ?? '' ) );
+		$number       = trim( (string) ( $f['number'] ?? '' ) );
+		$neighborhood = trim( (string) ( $f['neighborhood'] ?? '' ) );
+		$city         = trim( (string) ( $f['city'] ?? '' ) );
+		$state        = strtoupper( trim( (string) ( $f['state'] ?? '' ) ) );
+
+		$missing = array();
+		if ( 8 !== strlen( $zip ) ) {
+			$missing[] = __( 'CEP', 'wooflow-mercadopago' );
+		}
+		if ( '' === $street ) {
+			$missing[] = __( 'endereço', 'wooflow-mercadopago' );
+		}
+		if ( '' === $neighborhood ) {
+			$missing[] = __( 'bairro', 'wooflow-mercadopago' );
+		}
+		if ( '' === $city ) {
+			$missing[] = __( 'cidade', 'wooflow-mercadopago' );
+		}
+		if ( ! preg_match( '/^[A-Z]{2}$/', $state ) ) {
+			$missing[] = __( 'estado', 'wooflow-mercadopago' );
+		}
+
+		return array(
+			'address' => array(
+				'zip_code'      => $zip,
+				'street_name'   => self::clip( $street, 100 ),
+				'street_number' => '' === $number ? 'S/N' : self::clip( $number, 20 ),
+				'neighborhood'  => self::clip( $neighborhood, 60 ),
+				'city'          => self::clip( $city, 60 ),
+				'state'         => $state,
+			),
+			'missing' => $missing,
+		);
+	}
+
 	public static function tax_id_from_order( WC_Order $order ): string {
 		foreach ( self::TAX_META_KEYS as $key ) {
 			$digits = preg_replace( '/\D/', '', (string) $order->get_meta( $key ) );

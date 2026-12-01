@@ -81,3 +81,13 @@ Site de teste, página "pagar pedido" do WooCommerce, MercadoPago.js v2 (`cardFo
 - APRO (Visa 4235 6477 2802 5682, 1x): pedido `processing`, nota "pagamento confirmado", retirada agendada preservada.
 - OTHE: pedido `failed`, aviso "O pagamento não foi aprovado. Use outro cartão ou outra forma de pagamento." no topo. O WooFlow Checkout recarrega e volta à etapa 1 com os dados preenchidos (comportamento do checkout, não do gateway).
 - Detalhe de teste: a retirada exige data e horário (dois cliques) antes de liberar a etapa 4.
+
+## Boleto: medido em 01/dez/2026 (sandbox)
+
+- Corpo: `payment_method {id:"boleto", type:"ticket"}`; `expiration_time` em duração ISO (`P3D`).
+- `payer` **exige** `identification` (CPF/CNPJ) e `address` completo (`zip_code` com 8 dígitos, `street_name`, `street_number` ou "S/N", `neighborhood`, `city`, `state` com 2 letras). Sem eles a Orders recusa.
+- Resposta: `status: action_required`, `status_detail: waiting_payment`. No pagamento: `date_of_expiration`, `reference_id` e, em `payment_method`: `ticket_url`, `barcode_content`, `digitable_line`, `reference`, `verification_code`.
+- Valor mínimo: R$ 4,00 (R$ 3,00 foi recusado).
+- Vencimento: até 28 dias passam; 29 dias ou mais dão `processing_error` (a doc diz 30). O plugin limita a 25. A data é arredondada para o próximo dia útil e vai até 23:59 de Brasília.
+- Plugin: `WFMP_Payload::boleto()`, `WFMP_Customer::boleto_address()`, `WFMP_Gateway_Boleto::process_payment()`. Pedido fica `on-hold`; o cron `wfmp_pix_expiry` consulta 3 dias depois do vencimento (consulta antes de cancelar, como no Pix).
+- Validado no WooFlow Checkout em etapas (pedido 18259): `on-hold`, linha digitável, link e vencimento na página de obrigado. Sem CPF o plugin recusa antes de chamar a API.

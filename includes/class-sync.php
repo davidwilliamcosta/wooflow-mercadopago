@@ -18,6 +18,9 @@ class WFMP_Sync {
 	public const META_REFUNDED    = '_mercadopago_refunded_cents';
 	public const META_CHARGEBACK  = '_mercadopago_chargeback';
 	public const META_PIX_EXPIRES = '_mercadopago_pix_expires';
+	public const META_BOLETO_URL  = '_mercadopago_boleto_url';
+	public const META_BOLETO_LINE = '_mercadopago_boleto_line';
+	public const META_BOLETO_DUE  = '_mercadopago_boleto_due';
 
 	public static function is_ours( WC_Order $order ): bool {
 		return 0 === strpos( (string) $order->get_payment_method(), 'dw_mercadopago' );
@@ -54,6 +57,7 @@ class WFMP_Sync {
 			$order->update_meta_data( self::META_PAYMENT_ID, (string) $payment['id'] );
 		}
 		self::store_pix( $order, $payment );
+		self::store_boleto( $order, $payment );
 
 		$state       = WFMP_Status::state( $mp );
 		$fingerprint = WFMP_Status::fingerprint( $mp );
@@ -196,6 +200,28 @@ class WFMP_Sync {
 			$ts = strtotime( (string) $payment['date_of_expiration'] );
 			if ( $ts ) {
 				$order->update_meta_data( self::META_PIX_EXPIRES, (string) $ts );
+			}
+		}
+	}
+
+	/** Guarda link, linha digitável e vencimento do boleto. @param array<string,mixed> $payment */
+	private static function store_boleto( WC_Order $order, array $payment ): void {
+		$method = $payment['payment_method'] ?? array();
+		if ( ! is_array( $method ) || 'boleto' !== ( $method['id'] ?? '' ) ) {
+			return;
+		}
+		foreach ( array(
+			self::META_BOLETO_URL  => 'ticket_url',
+			self::META_BOLETO_LINE => 'digitable_line',
+		) as $meta => $key ) {
+			if ( ! empty( $method[ $key ] ) && '' === (string) $order->get_meta( $meta ) ) {
+				$order->update_meta_data( $meta, (string) $method[ $key ] );
+			}
+		}
+		if ( ! empty( $payment['date_of_expiration'] ) && '' === (string) $order->get_meta( self::META_BOLETO_DUE ) ) {
+			$ts = strtotime( (string) $payment['date_of_expiration'] );
+			if ( $ts ) {
+				$order->update_meta_data( self::META_BOLETO_DUE, (string) $ts );
 			}
 		}
 	}

@@ -10,6 +10,11 @@ class WFMP_Payload {
 	public const PIX_MIN_MINUTES = 30;
 	public const PIX_MAX_MINUTES = 43200;
 
+	/** Menor valor que a Orders aceita no boleto (medido: R$ 3,00 recusa, R$ 4,00 passa). */
+	public const BOLETO_MIN_CENTS = 400;
+	/** A doc diz 30 dias, mas a Orders recusou 29 e 30 (processing_error); a data ainda pula para o próximo dia útil. */
+	public const BOLETO_MAX_DAYS = 25;
+
 	/**
 	 * @param array<string,mixed> $payer Veja `WFMP_Customer::payer_from_order()`.
 	 * @return array<string,mixed>
@@ -32,6 +37,39 @@ class WFMP_Payload {
 						'payment_method'  => array(
 							'id'   => 'pix',
 							'type' => 'bank_transfer',
+						),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Boleto: comprador com CPF/CNPJ e endereço completo, vencimento em dias
+	 * corridos (a Orders arredonda para o fim do dia e para o próximo dia útil).
+	 *
+	 * @param array<string,mixed>  $payer   Veja `WFMP_Customer::payer_from_order()`; precisa de `identification`.
+	 * @param array<string,string> $address Veja `WFMP_Customer::build_address()`.
+	 * @return array<string,mixed>
+	 */
+	public static function boleto( int $order_id, int $cents, array $payer, array $address, int $days ): array {
+		$amount = WFMP_API::format_amount( $cents );
+		$days   = max( 1, min( self::BOLETO_MAX_DAYS, $days ) );
+
+		return array(
+			'type'               => 'online',
+			'processing_mode'    => 'automatic',
+			'total_amount'       => $amount,
+			'external_reference' => (string) $order_id,
+			'payer'              => $payer + array( 'address' => $address ),
+			'transactions'       => array(
+				'payments' => array(
+					array(
+						'amount'          => $amount,
+						'expiration_time' => 'P' . $days . 'D',
+						'payment_method'  => array(
+							'id'   => 'boleto',
+							'type' => 'ticket',
 						),
 					),
 				),

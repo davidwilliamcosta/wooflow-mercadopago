@@ -2,8 +2,9 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * QR Code e "copia e cola" do Pix na página de obrigado, na conta do cliente e
- * no e-mail do pedido, com contagem regressiva e consulta periódica.
+ * Pix (QR Code e "copia e cola", com contagem regressiva e consulta periódica) e
+ * boleto (linha digitável, vencimento e link) na página de obrigado, na conta
+ * do cliente e no e-mail do pedido.
  *
  * A consulta (`admin-ajax`, aberta a visitante) exige o `order_key` do pedido e
  * tem freio por pedido; ela só devolve "pago" ou "aguardando".
@@ -14,6 +15,7 @@ class WFMP_Instructions {
 
 	public static function register(): void {
 		add_action( 'woocommerce_thankyou_dw_mercadopago_pix', array( self::class, 'render_thankyou' ) );
+		add_action( 'woocommerce_thankyou_dw_mercadopago_boleto', array( self::class, 'render_boleto_thankyou' ) );
 		add_action( 'woocommerce_thankyou_dw_mercadopago', array( self::class, 'render_card_thankyou' ) );
 		add_action( 'woocommerce_view_order', array( self::class, 'render_view_order' ), 5 );
 		add_action( 'woocommerce_email_after_order_table', array( self::class, 'render_email' ), 10, 4 );
@@ -28,6 +30,50 @@ class WFMP_Instructions {
 			&& '' !== (string) $order->get_meta( '_mercadopago_pix_qr_code' );
 	}
 
+	/** O pedido ainda tem boleto a pagar? */
+	private static function waiting_boleto( WC_Order $order ): bool {
+		return 'dw_mercadopago_boleto' === $order->get_payment_method()
+			&& $order->has_status( array( 'on-hold', 'pending' ) )
+			&& '' !== (string) $order->get_meta( WFMP_Sync::META_BOLETO_URL );
+	}
+
+	public static function render_boleto_thankyou( $order_id ): void {
+		$order = wc_get_order( (int) $order_id );
+		if ( $order instanceof WC_Order && self::waiting_boleto( $order ) ) {
+			self::render_boleto( $order );
+		}
+	}
+
+	private static function render_boleto( WC_Order $order ): void {
+		$line = (string) $order->get_meta( WFMP_Sync::META_BOLETO_LINE );
+		$url  = (string) $order->get_meta( WFMP_Sync::META_BOLETO_URL );
+		$due  = (int) $order->get_meta( WFMP_Sync::META_BOLETO_DUE );
+		$id   = 'wfmp-boleto-' . $order->get_id();
+
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:520px;">';
+		echo '<h2 style="margin-top:0">' . esc_html__( 'Pague com boleto', 'wooflow-mercadopago' ) . '</h2>';
+		if ( $due > 0 ) {
+			echo '<p>' . esc_html__( 'Vencimento:', 'wooflow-mercadopago' ) . ' <strong>' . esc_html( wp_date( 'd/m/Y', $due ) ) . '</strong></p>';
+		}
+		if ( '' !== $line ) {
+			echo '<p>' . esc_html__( 'Linha digitável:', 'wooflow-mercadopago' ) . '</p>';
+			echo '<textarea readonly rows="3" style="width:100%;font-family:monospace;font-size:13px" data-wfmp-code>' . esc_textarea( $line ) . '</textarea>';
+			echo '<p><button type="button" class="button" data-wfmp-copy>' . esc_html__( 'Copiar linha digitável', 'wooflow-mercadopago' ) . '</button> <span data-wfmp-copied hidden>' . esc_html__( 'Copiado!', 'wooflow-mercadopago' ) . '</span></p>';
+		}
+		if ( 0 === strpos( $url, 'https://' ) ) {
+			echo '<p><a class="button" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Abrir o boleto', 'wooflow-mercadopago' ) . '</a></p>';
+		}
+		echo '<p data-wfmp-status>' . esc_html__( 'O pagamento é confirmado em até 2 dias úteis depois de pago.', 'wooflow-mercadopago' ) . '</p>';
+		echo '</section>';
+
+		$config = array(
+			'root'    => '#' . $id,
+			'expires' => 0,
+			'poll'    => false,
+		);
+		wp_print_inline_script_tag( 'window.wfmpPix=' . wp_json_encode( $config ) . ';' . self::script() );
+	}
+
 	public static function render_thankyou( $order_id ): void {
 		$order = wc_get_order( (int) $order_id );
 		if ( $order instanceof WC_Order && self::waiting( $order ) ) {
@@ -37,8 +83,13 @@ class WFMP_Instructions {
 
 	public static function render_view_order( $order_id ): void {
 		$order = wc_get_order( (int) $order_id );
-		if ( $order instanceof WC_Order && self::waiting( $order ) ) {
+		if ( ! $order instanceof WC_Order ) {
+			return;
+		}
+		if ( self::waiting( $order ) ) {
 			self::render( $order, false );
+		} elseif ( self::waiting_boleto( $order ) ) {
+			self::render_boleto( $order );
 		}
 	}
 
@@ -79,7 +130,14 @@ class WFMP_Instructions {
 
 	/** @param mixed $order */
 	public static function render_email( $order, $sent_to_admin = false, $plain_text = false, $email = null ): void {
-		if ( $sent_to_admin || ! $order instanceof WC_Order || ! self::waiting( $order ) ) {
+		if ( $sent_to_admin || ! $order instanceof WC_Order ) {
+			return;
+		}
+		if ( self::waiting_boleto( $order ) ) {
+			self::render_boleto_email( $order, (bool) $plain_text );
+			return;
+		}
+		if ( ! self::waiting( $order ) ) {
 			return;
 		}
 		$code = (string) $order->get_meta( '_mercadopago_pix_qr_code' );
@@ -94,6 +152,30 @@ class WFMP_Instructions {
 		if ( '' !== $url ) {
 			echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Abrir o QR Code', 'wooflow-mercadopago' ) . '</a></p>';
 		}
+	}
+
+	private static function render_boleto_email( WC_Order $order, bool $plain_text ): void {
+		$line = (string) $order->get_meta( WFMP_Sync::META_BOLETO_LINE );
+		$url  = (string) $order->get_meta( WFMP_Sync::META_BOLETO_URL );
+		$due  = (int) $order->get_meta( WFMP_Sync::META_BOLETO_DUE );
+		$when = $due > 0 ? wp_date( 'd/m/Y', $due ) : '';
+
+		if ( $plain_text ) {
+			echo "\n" . esc_html__( 'Boleto', 'wooflow-mercadopago' ) . ( '' !== $when ? ' (' . esc_html( $when ) . ')' : '' ) . "\n";
+			if ( '' !== $line ) {
+				echo esc_html( $line ) . "\n";
+			}
+			echo esc_url_raw( $url ) . "\n\n";
+			return;
+		}
+		echo '<h2>' . esc_html__( 'Pague com boleto', 'wooflow-mercadopago' ) . '</h2>';
+		if ( '' !== $when ) {
+			echo '<p>' . esc_html__( 'Vencimento:', 'wooflow-mercadopago' ) . ' <strong>' . esc_html( $when ) . '</strong></p>';
+		}
+		if ( '' !== $line ) {
+			echo '<p style="word-break:break-all;font-family:monospace;">' . esc_html( $line ) . '</p>';
+		}
+		echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Abrir o boleto', 'wooflow-mercadopago' ) . '</a></p>';
 	}
 
 	private static function render( WC_Order $order, bool $poll ): void {
