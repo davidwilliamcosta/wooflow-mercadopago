@@ -12,6 +12,8 @@
  * Text Domain:       wooflow-mercadopago
  * Domain Path:       /languages
  * Requires Plugins:  woocommerce
+ * WC requires at least: 8.0
+ * WC tested up to:  11.3
  *
  * Em desenvolvimento (Fase 4: boleto). Cartão, Pix e boleto cobram pela Orders
  * API. Plano: docs/PLANO-wooflow-mercadopago.md do repositório wooflow-admin.

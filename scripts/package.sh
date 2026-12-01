@@ -15,12 +15,18 @@ for t in scripts/test-*.php; do
 	php "$t" | tail -1 | grep -q ' 0 falhas' || { echo "Teste falhou: $t" >&2; exit 1; }
 done
 
+stable=$(grep -m1 -E '^Stable tag:' readme.txt | sed -E 's/Stable tag:[[:space:]]*//; s/[[:space:]]+$//')
+if [ "$stable" != "$header" ]; then
+	echo "Stable tag do readme.txt ($stable) difere de Version ($header)." >&2
+	exit 1
+fi
+
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/wooflow-mercadopago" release
 rsync -a \
 	--exclude='.git' --exclude='.gitignore' --exclude='.DS_Store' --exclude='._*' \
-	--exclude='/release/' --exclude='/scripts/' --exclude='/docs/' --exclude='node_modules/' \
+	--exclude='/README.md' --exclude='/release/' --exclude='/scripts/' --exclude='/docs/' --exclude='node_modules/' \
 	./ "$stage/wooflow-mercadopago/"
 
 out="release/wooflow-mercadopago-$header.zip"

@@ -62,10 +62,10 @@ class WFMP_Instructions {
 		}
 		echo '<div class="wfmp-pix__actions">';
 		if ( '' !== $line ) {
-			echo '<button type="button" class="wfmp-btn wfmp-btn--primary" data-wfmp-copy>' . self::icon( 'copy' ) . '<span>' . esc_html__( 'Copiar linha digitável', 'wooflow-mercadopago' ) . '</span></button>';
+			echo '<button type="button" class="wfmp-btn wfmp-btn--primary" data-wfmp-copy>' . self::icon( 'copy' ) . '<span>' . esc_html__( 'Copiar linha digitável', 'wooflow-mercadopago' ) . '</span></button>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG e CSS fixos do plugin, sem dado de usuário.
 		}
 		if ( 0 === strpos( $url, 'https://' ) ) {
-			echo '<a class="wfmp-btn wfmp-btn--secondary" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . self::icon( 'printer' ) . '<span>' . esc_html__( 'Abrir e imprimir o boleto', 'wooflow-mercadopago' ) . '</span></a>';
+			echo '<a class="wfmp-btn wfmp-btn--secondary" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . self::icon( 'printer' ) . '<span>' . esc_html__( 'Abrir e imprimir o boleto', 'wooflow-mercadopago' ) . '</span></a>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG e CSS fixos do plugin, sem dado de usuário.
 		}
 		echo '</div>';
 		if ( '' !== $line ) {
@@ -201,7 +201,7 @@ class WFMP_Instructions {
 		}
 		echo '<p>' . esc_html__( 'Ou copie o código e cole no app do seu banco (Pix copia e cola):', 'wooflow-mercadopago' ) . '</p>';
 		echo '<textarea readonly rows="4" class="wfmp-pix__code" data-wfmp-code aria-label="' . esc_attr__( 'Código Pix copia e cola', 'wooflow-mercadopago' ) . '">' . esc_textarea( $code ) . '</textarea>';
-		echo '<div class="wfmp-pix__actions"><button type="button" class="wfmp-btn wfmp-btn--primary" data-wfmp-copy>' . self::icon( 'copy' ) . '<span>' . esc_html__( 'Copiar código Pix', 'wooflow-mercadopago' ) . '</span></button></div>';
+		echo '<div class="wfmp-pix__actions"><button type="button" class="wfmp-btn wfmp-btn--primary" data-wfmp-copy>' . self::icon( 'copy' ) . '<span>' . esc_html__( 'Copiar código Pix', 'wooflow-mercadopago' ) . '</span></button></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG e CSS fixos do plugin, sem dado de usuário.
 		echo '<p class="wfmp-pix__copied" data-wfmp-copied role="status" hidden>' . esc_html__( 'Código copiado!', 'wooflow-mercadopago' ) . '</p>';
 		if ( $expires > 0 ) {
 			echo '<p data-wfmp-timer hidden>' . esc_html__( 'Este Pix vence em', 'wooflow-mercadopago' ) . ' <strong data-wfmp-left></strong></p>';
@@ -239,7 +239,7 @@ class WFMP_Instructions {
 			return;
 		}
 		$done = true;
-		echo '<style id="wfmp-instructions-css">' . self::css() . '</style>';
+		echo '<style id="wfmp-instructions-css">' . self::css() . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG e CSS fixos do plugin, sem dado de usuário.
 	}
 
 	private static function css(): string {

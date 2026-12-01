@@ -183,7 +183,7 @@ class WFMP_API {
 	 */
 	public function request( string $method, string $path, ?array $body = null, string $idempotency_key = '', string $device_session_id = '' ): array {
 		if ( '' === $this->token ) {
-			throw new WFMP_Exception( __( 'O access token do Mercado Pago não está configurado.', 'wooflow-mercadopago' ) );
+			throw new WFMP_Exception( __( 'O access token do Mercado Pago não está configurado.', 'wooflow-mercadopago' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- mensagem da exceção; quem a mostra escapa (wc_add_notice/esc_html).
 		}
 
 		$headers = array(
@@ -217,7 +217,7 @@ class WFMP_API {
 
 		if ( is_wp_error( $response ) ) {
 			WFMP_Logger::log( sprintf( '%s %s falhou: %s', $method, $path, $response->get_error_message() ), 'error' );
-			throw new WFMP_Exception( __( 'Não foi possível falar com o Mercado Pago agora. Tente novamente.', 'wooflow-mercadopago' ) );
+			throw new WFMP_Exception( __( 'Não foi possível falar com o Mercado Pago agora. Tente novamente.', 'wooflow-mercadopago' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- mensagem da exceção; quem a mostra escapa (wc_add_notice/esc_html).
 		}
 
 		$status  = (int) wp_remote_retrieve_response_code( $response );
@@ -232,7 +232,7 @@ class WFMP_API {
 		}
 
 		WFMP_Logger::log( sprintf( '%s %s -> %d %s', $method, $path, $status, $raw ), 'error' );
-		throw self::error_from( $status, $decoded );
+		throw self::error_from( $status, $decoded ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- mensagem da exceção; quem a mostra escapa (wc_add_notice/esc_html).
 	}
 
 	/**
