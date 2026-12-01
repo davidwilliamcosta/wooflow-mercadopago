@@ -122,42 +122,42 @@ class WFMP_Card_Form {
 				<p class="wfmp-card__sandbox"><?php esc_html_e( 'Ambiente de teste: nenhuma cobrança real será feita.', 'wooflow-mercadopago' ); ?></p>
 			<?php endif; ?>
 			<div id="wfmp-card-form" class="wfmp-card__form">
-				<p class="wfmp-card__row">
+				<div class="wfmp-card__row">
 					<label for="wfmp-cardNumber"><?php esc_html_e( 'Número do cartão', 'wooflow-mercadopago' ); ?></label>
-					<span id="wfmp-cardNumber" class="wfmp-card__secure"></span>
-				</p>
-				<div class="wfmp-card__split">
-					<p class="wfmp-card__row">
-						<label for="wfmp-expirationDate"><?php esc_html_e( 'Validade', 'wooflow-mercadopago' ); ?></label>
-						<span id="wfmp-expirationDate" class="wfmp-card__secure"></span>
-					</p>
-					<p class="wfmp-card__row">
-						<label for="wfmp-securityCode"><?php esc_html_e( 'Código de segurança', 'wooflow-mercadopago' ); ?></label>
-						<span id="wfmp-securityCode" class="wfmp-card__secure"></span>
-					</p>
+					<div id="wfmp-cardNumber" class="wfmp-card__secure"></div>
 				</div>
-				<p class="wfmp-card__row">
+				<div class="wfmp-card__split">
+					<div class="wfmp-card__row">
+						<label for="wfmp-expirationDate"><?php esc_html_e( 'Validade', 'wooflow-mercadopago' ); ?></label>
+						<div id="wfmp-expirationDate" class="wfmp-card__secure"></div>
+					</div>
+					<div class="wfmp-card__row">
+						<label for="wfmp-securityCode"><?php esc_html_e( 'Código de segurança', 'wooflow-mercadopago' ); ?></label>
+						<div id="wfmp-securityCode" class="wfmp-card__secure"></div>
+					</div>
+				</div>
+				<div class="wfmp-card__row">
 					<label for="wfmp-cardholderName"><?php esc_html_e( 'Nome impresso no cartão', 'wooflow-mercadopago' ); ?></label>
 					<input id="wfmp-cardholderName" type="text" autocomplete="cc-name" maxlength="60">
-				</p>
+				</div>
 				<div class="wfmp-card__split">
-					<p class="wfmp-card__row">
+					<div class="wfmp-card__row">
 						<label for="wfmp-identificationType"><?php esc_html_e( 'Documento do titular', 'wooflow-mercadopago' ); ?></label>
 						<select id="wfmp-identificationType"></select>
-					</p>
-					<p class="wfmp-card__row">
+					</div>
+					<div class="wfmp-card__row">
 						<label for="wfmp-identificationNumber"><?php esc_html_e( 'Número', 'wooflow-mercadopago' ); ?></label>
 						<input id="wfmp-identificationNumber" type="text" inputmode="numeric" autocomplete="off" maxlength="18">
-					</p>
+					</div>
 				</div>
 				<p class="wfmp-card__row wfmp-card__row--issuer" hidden>
 					<label for="wfmp-issuer"><?php esc_html_e( 'Banco emissor', 'wooflow-mercadopago' ); ?></label>
 					<select id="wfmp-issuer"></select>
 				</p>
-				<p class="wfmp-card__row">
+				<div class="wfmp-card__row">
 					<label for="wfmp-installments"><?php esc_html_e( 'Parcelas', 'wooflow-mercadopago' ); ?></label>
 					<select id="wfmp-installments"></select>
-				</p>
+				</div>
 			</div>
 			<p class="wfmp-card__status" data-wfmp-status role="status" aria-live="polite"><?php echo esc_html( $s['loading'] ); ?></p>
 			<p class="wfmp-card__errors" data-wfmp-errors role="alert" hidden></p>

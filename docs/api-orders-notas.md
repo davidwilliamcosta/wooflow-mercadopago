@@ -59,3 +59,18 @@ Página: `/developers/pt/docs/checkout-api-orders/payment-management/integrate-3
 | 4 | Brick x MercadoPago.js | Decidir na Fase 3. A doc da Orders usa o Card Payment Brick; campos seguros próprios dão mais controle visual, o Brick traz 3DS e validações prontas. |
 | 6 | IPN | Tratar só Webhooks (tópico Order). |
 | — | `charged_back` | Não reproduzível no sandbox; implementar por documentação e cobrir com teste de mapa de status. |
+
+## Fase 3 (cartão): medido no navegador em 01/dez/2026
+
+Site de teste, página "pagar pedido" do WooCommerce, MercadoPago.js v2 (`cardForm` com campos seguros), Brave via Playwright.
+
+- **Campos seguros exigem `DIV` (ou `INPUT`).** `SPAN` dá `wrong HTML Element type: expected INPUT or DIV`. E `<div>` dentro de `<p>` fecha o `<p>` e quebra o layout: as linhas do formulário são `<div>`.
+- **O SDK recusa um segundo `cardForm` enquanto o primeiro existe** (`Cardform already instantiated. Returning existing instance...`) e a segunda chamada nunca dispara `onFormMounted`. O checkout clássico monta no `ready` e de novo em `payment_method_selected`: a montagem em andamento é guardada em `pending` e reaproveitada.
+- **Aprovado (titular `APRO`, Visa de teste 4235 6477 2802 5682):** pedido `processed/accredited`, 1 parcela, `on-hold`/`pending` → `processing`, e-mail de pagamento confirmado. O Mastercard 5031 4332 1540 6351 não foi reconhecido pela conta de teste (sem bandeira, sem token): usar o Visa.
+- **Recusado (titular `OTHE`):** 402 com `data`, pedido `failed`, aviso genérico "O pagamento não foi aprovado...", tentativa sobe para 2.
+- **Nova tentativa no mesmo pedido** com cartão aprovado: chave de idempotência nova, metas da recusa limpas, pedido `processing`.
+- **Reembolso** parcial (R$ 10) e do restante (R$ 59,90) pelo `process_refund`: ordem `refunded/refunded`, meta `META_REFUNDED` = 6990.
+- **Parcelas:** a conta de teste só oferece 1x (6x dá 400 `invalid_transaction_amount`).
+- **Device id:** o plugin envia `X-meli-session-id` (valor de `MP_DEVICE_SESSION_ID`) e a Orders aceitou sem erro; não há como provar que o antifraude o usou no sandbox.
+- **3DS:** com `three_ds=on_fraud_risk` e titular `APRO-CHOK`, token do SDK, o pedido aprovou direto, sem desafio. **Iframe do desafio ainda não validado** (precisa do cartão de teste de 3DS da documentação, ou conta de produção).
+- **Em aberto:** checkout em blocos (o site de teste usa o checkout clássico em etapas do WooFlow Checkout, que não monta o formulário de pagamento do WooCommerce; a página de pagar pedido é o caminho testado).

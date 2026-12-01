@@ -62,6 +62,7 @@
 		this.methods = [];
 		this.amount = 0;
 		this.mounted = false;
+		this.pending = null;
 	}
 
 	Card.prototype.status = function ( text ) {
@@ -84,12 +85,19 @@
 
 	Card.prototype.mount = function ( amountCents ) {
 		var self = this;
+		// Montagem em andamento para o mesmo valor: o SDK recusa um segundo cardForm
+		// ("already instantiated") e a primeira promessa nunca resolveria.
+		if ( this.pending && this.amount === amountCents ) { return this.pending; }
+		if ( this.pending ) {
+			var again = function () { return self.mount( amountCents ); };
+			return this.pending.then( again, again );
+		}
 		this.unmount();
 		this.amount = amountCents;
 		if ( ! amountCents || amountCents < 1 ) { return Promise.resolve(); }
 		this.status( this.s.loading );
 
-		return waitFor( function () { return w.MercadoPago; }, 15000 ).then( function () {
+		this.pending = waitFor( function () { return w.MercadoPago; }, 15000 ).then( function () {
 			if ( ! document.getElementById( IDS.form ) ) { return; }
 			if ( ! self.mp ) { self.mp = new w.MercadoPago( self.cfg.publicKey, { locale: 'pt-BR' } ); }
 
@@ -135,7 +143,8 @@
 		} ).catch( function () {
 			self.status( '' );
 			self.error( self.s.loadFail );
-		} );
+		} ).then( function () { self.pending = null; } );
+		return this.pending;
 	};
 
 	/** Corta as parcelas além do máximo configurado na loja. */
