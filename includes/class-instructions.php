@@ -50,18 +50,26 @@ class WFMP_Instructions {
 		$due  = (int) $order->get_meta( WFMP_Sync::META_BOLETO_DUE );
 		$id   = 'wfmp-boleto-' . $order->get_id();
 
-		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:100%;box-sizing:border-box;">';
-		echo '<h2 style="margin-top:0">' . esc_html__( 'Pague com boleto', 'wooflow-mercadopago' ) . '</h2>';
+		self::styles();
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '">';
+		echo '<h2 class="wfmp-pix__title">' . esc_html__( 'Pague com boleto', 'wooflow-mercadopago' ) . '</h2>';
 		if ( $due > 0 ) {
 			echo '<p>' . esc_html__( 'Vencimento:', 'wooflow-mercadopago' ) . ' <strong>' . esc_html( wp_date( 'd/m/Y', $due ) ) . '</strong></p>';
 		}
 		if ( '' !== $line ) {
 			echo '<p>' . esc_html__( 'Linha digitável:', 'wooflow-mercadopago' ) . '</p>';
-			echo '<textarea readonly rows="3" style="width:100%;font-family:monospace;font-size:13px" data-wfmp-code>' . esc_textarea( $line ) . '</textarea>';
-			echo '<p><button type="button" class="button" data-wfmp-copy>' . esc_html__( 'Copiar linha digitável', 'wooflow-mercadopago' ) . '</button> <span data-wfmp-copied hidden>' . esc_html__( 'Copiado!', 'wooflow-mercadopago' ) . '</span></p>';
+			echo '<textarea readonly rows="2" class="wfmp-pix__code" data-wfmp-code aria-label="' . esc_attr__( 'Linha digitável', 'wooflow-mercadopago' ) . '">' . esc_textarea( $line ) . '</textarea>';
+		}
+		echo '<div class="wfmp-pix__actions">';
+		if ( '' !== $line ) {
+			echo '<button type="button" class="wfmp-btn wfmp-btn--primary" data-wfmp-copy>' . self::icon( 'copy' ) . '<span>' . esc_html__( 'Copiar linha digitável', 'wooflow-mercadopago' ) . '</span></button>';
 		}
 		if ( 0 === strpos( $url, 'https://' ) ) {
-			echo '<p><a class="button" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . esc_html__( 'Abrir o boleto', 'wooflow-mercadopago' ) . '</a></p>';
+			echo '<a class="wfmp-btn wfmp-btn--secondary" href="' . esc_url( $url ) . '" target="_blank" rel="noopener">' . self::icon( 'printer' ) . '<span>' . esc_html__( 'Abrir e imprimir o boleto', 'wooflow-mercadopago' ) . '</span></a>';
+		}
+		echo '</div>';
+		if ( '' !== $line ) {
+			echo '<p class="wfmp-pix__copied" data-wfmp-copied role="status" hidden>' . esc_html__( 'Linha digitável copiada!', 'wooflow-mercadopago' ) . '</p>';
 		}
 		echo '<p data-wfmp-status>' . esc_html__( 'O pagamento é confirmado em até 2 dias úteis depois de pago.', 'wooflow-mercadopago' ) . '</p>';
 		echo '</section>';
@@ -105,8 +113,9 @@ class WFMP_Instructions {
 		$url = (string) $order->get_meta( '_mercadopago_3ds_url' );
 		$id  = 'wfmp-card-wait-' . $order->get_id();
 
-		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:100%;box-sizing:border-box;">';
-		echo '<h2 style="margin-top:0">' . esc_html( '' !== $url ? __( 'Confirme o pagamento com seu banco', 'wooflow-mercadopago' ) : __( 'Confirmando o pagamento', 'wooflow-mercadopago' ) ) . '</h2>';
+		self::styles();
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '">';
+		echo '<h2 class="wfmp-pix__title">' . esc_html( '' !== $url ? __( 'Confirme o pagamento com seu banco', 'wooflow-mercadopago' ) : __( 'Confirmando o pagamento', 'wooflow-mercadopago' ) ) . '</h2>';
 		if ( '' !== $url && 0 === strpos( $url, 'https://' ) ) {
 			echo '<iframe title="' . esc_attr__( 'Confirmação do banco', 'wooflow-mercadopago' ) . '" src="' . esc_url( $url ) . '" style="width:100%;height:520px;border:0" referrerpolicy="origin" allow="payment"></iframe>';
 		}
@@ -184,14 +193,16 @@ class WFMP_Instructions {
 		$expires = (int) $order->get_meta( WFMP_Sync::META_PIX_EXPIRES );
 		$id      = 'wfmp-pix-' . $order->get_id();
 
-		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:100%;box-sizing:border-box;">';
-		echo '<h2 style="margin-top:0">' . esc_html__( 'Pague com Pix', 'wooflow-mercadopago' ) . '</h2>';
+		self::styles();
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '">';
+		echo '<h2 class="wfmp-pix__title">' . esc_html__( 'Pague com Pix', 'wooflow-mercadopago' ) . '</h2>';
 		if ( '' !== $qr ) {
-			echo '<p style="text-align:center"><img alt="' . esc_attr__( 'QR Code do Pix', 'wooflow-mercadopago' ) . '" style="max-width:240px;width:100%" src="data:image/png;base64,' . esc_attr( $qr ) . '"></p>';
+			echo '<p class="wfmp-pix__qr"><img alt="' . esc_attr__( 'QR Code do Pix', 'wooflow-mercadopago' ) . '" src="data:image/png;base64,' . esc_attr( $qr ) . '"></p>';
 		}
 		echo '<p>' . esc_html__( 'Ou copie o código e cole no app do seu banco (Pix copia e cola):', 'wooflow-mercadopago' ) . '</p>';
-		echo '<textarea readonly rows="4" style="width:100%;font-family:monospace;font-size:12px" data-wfmp-code>' . esc_textarea( $code ) . '</textarea>';
-		echo '<p><button type="button" class="button" data-wfmp-copy>' . esc_html__( 'Copiar código', 'wooflow-mercadopago' ) . '</button> <span data-wfmp-copied hidden>' . esc_html__( 'Copiado!', 'wooflow-mercadopago' ) . '</span></p>';
+		echo '<textarea readonly rows="4" class="wfmp-pix__code" data-wfmp-code aria-label="' . esc_attr__( 'Código Pix copia e cola', 'wooflow-mercadopago' ) . '">' . esc_textarea( $code ) . '</textarea>';
+		echo '<div class="wfmp-pix__actions"><button type="button" class="wfmp-btn wfmp-btn--primary" data-wfmp-copy>' . self::icon( 'copy' ) . '<span>' . esc_html__( 'Copiar código Pix', 'wooflow-mercadopago' ) . '</span></button></div>';
+		echo '<p class="wfmp-pix__copied" data-wfmp-copied role="status" hidden>' . esc_html__( 'Código copiado!', 'wooflow-mercadopago' ) . '</p>';
 		if ( $expires > 0 ) {
 			echo '<p data-wfmp-timer hidden>' . esc_html__( 'Este Pix vence em', 'wooflow-mercadopago' ) . ' <strong data-wfmp-left></strong></p>';
 		}
@@ -210,6 +221,46 @@ class WFMP_Instructions {
 			'expired' => __( 'O prazo deste Pix terminou. Faça um novo pedido.', 'wooflow-mercadopago' ),
 		);
 		wp_print_inline_script_tag( 'window.wfmpPix=' . wp_json_encode( $config ) . ';' . self::script() );
+	}
+
+	/** Ícones Lucide embutidos (copy, printer), sem requisição extra. */
+	private static function icon( string $name ): string {
+		$paths = array(
+			'copy'    => '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+			'printer' => '<path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+		);
+		return '<svg class="wfmp-btn__icon" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . $paths[ $name ] . '</svg>';
+	}
+
+	/** Visual das caixas da página de obrigado, impresso uma vez. Cores e raio vêm do WooFlow Checkout, com reserva. */
+	private static function styles(): void {
+		static $done = false;
+		if ( $done ) {
+			return;
+		}
+		$done = true;
+		echo '<style id="wfmp-instructions-css">' . self::css() . '</style>';
+	}
+
+	private static function css(): string {
+		return <<<'CSS'
+.wfmp-pix{--wfmp-p:var(--wooflow-btn-primary-bg,#2563eb);--wfmp-pt:var(--wooflow-btn-primary-text,#fff);--wfmp-ph:var(--wooflow-btn-primary-bg-hover,#1d4ed8);--wfmp-r:var(--wooflow-btn-radius,10px);--wfmp-b:var(--wooflow-border,#e5e7eb);--wfmp-m:var(--wooflow-muted,#6b7280);margin:0 0 2em;padding:1.5em;border:1px solid var(--wfmp-b);border-radius:calc(var(--wfmp-r) + 4px);background:var(--wooflow-card-bg,#fff);max-width:100%;box-sizing:border-box}
+.wfmp-pix .wfmp-pix__title{margin:0 0 .75em;text-align:center;font-size:1.35em}
+.wfmp-pix .wfmp-pix__qr{margin:0 0 1em;text-align:center}
+.wfmp-pix .wfmp-pix__qr img{max-width:240px;width:100%;height:auto}
+.wfmp-pix textarea.wfmp-pix__code{display:block;width:100%;min-height:auto!important;height:auto;box-sizing:border-box;padding:12px 14px;border:1px solid var(--wfmp-b);border-radius:var(--wfmp-r);background:#f9fafb;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;resize:vertical}
+.wfmp-pix .wfmp-pix__actions{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0 0}
+.wfmp-pix .wfmp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:1 1 200px;min-height:46px;margin:0;padding:10px 18px;border:1px solid var(--wfmp-p);border-radius:var(--wfmp-r);font-size:15px;font-weight:600;line-height:1.2;text-decoration:none;text-transform:none;letter-spacing:0;cursor:pointer;box-shadow:none;transition:background-color .15s,border-color .15s,color .15s}
+.wfmp-pix .wfmp-btn.wfmp-btn--primary{background:var(--wfmp-p);color:var(--wfmp-pt)}
+.wfmp-pix .wfmp-btn.wfmp-btn--primary:hover,.wfmp-pix .wfmp-btn.wfmp-btn--primary:focus{background:var(--wfmp-ph);border-color:var(--wfmp-ph);color:var(--wooflow-btn-primary-text-hover,#fff)}
+.wfmp-pix .wfmp-btn.wfmp-btn--secondary{background:transparent;color:var(--wfmp-p)}
+.wfmp-pix .wfmp-btn.wfmp-btn--secondary:hover,.wfmp-pix .wfmp-btn.wfmp-btn--secondary:focus{background:var(--wfmp-p);color:var(--wfmp-pt)}
+.wfmp-pix .wfmp-btn:focus-visible{outline:2px solid var(--wfmp-p);outline-offset:2px}
+.wfmp-pix .wfmp-btn__icon{flex:0 0 auto}
+.wfmp-pix .wfmp-pix__copied{margin:10px 0 0;text-align:center;font-size:14px;font-weight:600;color:#15803d}
+.wfmp-pix [data-wfmp-timer]{margin:14px 0 0;text-align:center;font-size:15px}
+.wfmp-pix [data-wfmp-status]{margin:16px 0 0;text-align:center;color:var(--wfmp-m);font-size:14px}
+CSS;
 	}
 
 	private static function script(): string {
