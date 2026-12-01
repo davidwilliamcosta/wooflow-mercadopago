@@ -1,7 +1,7 @@
 /**
  * Formulário de cartão do Mercado Pago (núcleo compartilhado).
  *
- * Usado pelo checkout clássico (checkout.js) e pelo de blocos (blocks.js).
+ * Usado pelo checkout clássico (checkout.js), inclusive o do WooFlow Checkout.
  * Número, validade e CVV vivem em iframes do Mercado Pago (campos seguros);
  * aqui só se monta o formulário, se gera o token de uso único e se lê a
  * bandeira, o tipo e as parcelas. Nunca grava nem imprime dado de cartão.

@@ -3,7 +3,7 @@
  * Plugin Name:       WooFlow Pagamentos para Mercado Pago
  * Plugin URI:        https://davidwilliam.studio/
  * Description:       Cartão, Pix e boleto no WooCommerce pela API de pedidos (Orders) do Mercado Pago. Plugin independente, sem vínculo com o Mercado Pago. Configurável inteiro pelo painel WooFlow.
- * Version:           0.4.4
+ * Version:           0.4.5
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            David William da Costa
@@ -19,19 +19,19 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WFMP_VERSION', '0.4.4' );
+define( 'WFMP_VERSION', '0.4.5' );
 define( 'WFMP_FILE', __FILE__ );
 define( 'WFMP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WFMP_URL', plugin_dir_url( __FILE__ ) );
 
 // HPOS: o plugin só usa a API de pedidos do WooCommerce (nada de get_post_meta em pedido).
-// Checkout em blocos: cartão, Pix e boleto têm integração própria (includes/class-blocks.php).
+// Checkout em blocos: sem integração (o plugin vale para o checkout clássico e o do WooFlow Checkout).
 add_action(
 	'before_woocommerce_init',
 	static function (): void {
 		if ( class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) {
 			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', WFMP_FILE, true );
-			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', WFMP_FILE, true );
+			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'cart_checkout_blocks', WFMP_FILE, false );
 		}
 	}
 );
@@ -98,27 +98,6 @@ function wfmp_init(): void {
 	WFMP_Instructions::register();
 	WFMP_Admin_Order::register();
 	WFMP_Card_Form::register();
-
-	// O WooCommerce pode ter disparado `woocommerce_blocks_loaded` antes deste ponto (prioridade 11).
-	$register_blocks = static function (): void {
-		if ( ! class_exists( '\Automattic\WooCommerce\Blocks\Payments\Integrations\AbstractPaymentMethodType' ) ) {
-			return;
-		}
-		require_once WFMP_PATH . 'includes/class-blocks.php';
-		add_action(
-			'woocommerce_blocks_payment_method_type_registration',
-			static function ( $registry ): void {
-				$registry->register( new WFMP_Blocks_Card() );
-				$registry->register( new WFMP_Blocks_Pix() );
-				$registry->register( new WFMP_Blocks_Boleto() );
-			}
-		);
-	};
-	if ( did_action( 'woocommerce_blocks_loaded' ) ) {
-		$register_blocks();
-	} else {
-		add_action( 'woocommerce_blocks_loaded', $register_blocks );
-	}
 
 	add_filter(
 		'woocommerce_payment_gateways',

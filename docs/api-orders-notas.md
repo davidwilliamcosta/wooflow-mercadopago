@@ -73,7 +73,7 @@ Site de teste, página "pagar pedido" do WooCommerce, MercadoPago.js v2 (`cardFo
 - **Parcelas:** a conta de teste só oferece 1x (6x dá 400 `invalid_transaction_amount`).
 - **Device id:** o plugin envia `X-meli-session-id` (valor de `MP_DEVICE_SESSION_ID`) e a Orders aceitou sem erro; não há como provar que o antifraude o usou no sandbox.
 - **3DS:** com `three_ds=on_fraud_risk` e titular `APRO-CHOK`, token do SDK, o pedido aprovou direto, sem desafio. **Iframe do desafio ainda não validado** (precisa do cartão de teste de 3DS da documentação, ou conta de produção).
-- **Em aberto:** checkout em blocos (o site de teste usa o checkout clássico em etapas do WooFlow Checkout, que não monta o formulário de pagamento do WooCommerce; a página de pagar pedido é o caminho testado).
+- Checkout em blocos: fora de escopo (decisão de 01/dez: o produto usa o WooFlow Checkout); o código de blocos foi removido na 0.4.5.
 
 ### Cartão no WooFlow Checkout (em etapas): medido em 01/dez/2026
 

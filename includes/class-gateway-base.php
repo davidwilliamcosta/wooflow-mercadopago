@@ -129,14 +129,31 @@ abstract class WFMP_Gateway_Base extends WC_Payment_Gateway {
 				throw new WFMP_Exception( __( 'O Mercado Pago não concluiu o reembolso.', 'wooflow-mercadopago' ) );
 			}
 		} catch ( WFMP_Exception $e ) {
-			$order = wc_get_order( $order->get_id() );
-			if ( $order instanceof WC_Order ) {
-				$order->update_meta_data( WFMP_Sync::META_REFUNDED, (string) $already );
-				$order->update_meta_data( '_mercadopago_refund_attempt', (string) ( $attempt + 1 ) );
-				$order->save();
+			// 429, 5xx e timeout são ambíguos: o Mercado Pago pode ter concluído o estorno mesmo assim. Confere antes de falhar.
+			$status    = $e->http_status();
+			$ambiguous = 429 === $status || 0 === $status || $status >= 500;
+			$done      = false;
+			if ( $ambiguous ) {
+				try {
+					$done = WFMP_Status::refunded_cents( WFMP_API::account()->get_order( $mp_id ) ) >= $already + $cents;
+				} catch ( WFMP_Exception $ignored ) {
+					$done = false;
+				}
 			}
-			WFMP_Logger::log( sprintf( 'Pedido %d: reembolso falhou: %s', $order_id, $e->getMessage() ), 'error' );
-			return new WP_Error( 'wfmp_refund', $e->getMessage() );
+			if ( ! $done ) {
+				$order = wc_get_order( $order->get_id() );
+				if ( $order instanceof WC_Order ) {
+					$order->update_meta_data( WFMP_Sync::META_REFUNDED, (string) $already );
+					// Na falha ambígua a mesma chave se repete: a Orders devolve o mesmo estorno, sem duplicar.
+					if ( ! $ambiguous ) {
+						$order->update_meta_data( '_mercadopago_refund_attempt', (string) ( $attempt + 1 ) );
+					}
+					$order->save();
+				}
+				WFMP_Logger::log( sprintf( 'Pedido %d: reembolso falhou: %s', $order_id, $e->getMessage() ), 'error' );
+				return new WP_Error( 'wfmp_refund', $ambiguous ? WFMP_Messages::refund_busy() : $e->getMessage() );
+			}
+			WFMP_Logger::log( sprintf( 'Pedido %d: o Mercado Pago respondeu %d, mas o reembolso consta como concluído.', $order_id, $status ), 'warning' );
 		}
 
 		$order = wc_get_order( $order_id );

@@ -2,7 +2,7 @@
 
 Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado Pago, com configuração completa no painel WooFlow (contrato `wfa_payment_providers` v1). Sem o painel, configura-se pela tela do WooCommerce.
 
-**Estado: 0.4.4, Fases 1 a 4 prontas** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
+**Estado: 0.4.5, Fases 1 a 4 prontas** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
 
 ## O que faz
 
@@ -12,7 +12,7 @@ Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado
 - **Boleto**: exige CPF/CNPJ e endereço completo, mínimo de R$ 4,00, vencimento de 1 a 25 dias; linha digitável e link na página de obrigado, na conta e no e-mail.
 - **Webhook** `orders` com `x-signature` validada (HMAC-SHA256, segredo por ambiente) e sempre reconsultando o pedido na API antes de agir.
 - **Reconciliação** de hora em hora: pedido `on-hold` cujo webhook se perdeu é consultado e atualizado (no máximo 20 por rodada, 15 s).
-- Funciona com o checkout clássico, o WooFlow Checkout em etapas e o checkout em blocos; HPOS declarado.
+- Funciona com o checkout clássico e o WooFlow Checkout em etapas (não há integração com o checkout em blocos); HPOS declarado.
 
 ## Requisitos
 

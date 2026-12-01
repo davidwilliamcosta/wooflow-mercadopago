@@ -49,6 +49,11 @@ class WFMP_Messages {
 		}
 	}
 
+	/** Reembolso que o Mercado Pago pediu para repetir depois (limite de movimentos, instabilidade). */
+	public static function refund_busy(): string {
+		return __( 'O Mercado Pago pediu para aguardar alguns minutos antes de concluir o reembolso. Confira o pedido em instantes: se o reembolso já aparecer, não repita; senão, tente de novo.', 'wooflow-mercadopago' );
+	}
+
 	/**
 	 * Falha ao gerar o boleto. Os pontos que mais derrubam a emissão são o CPF/CNPJ
 	 * e o endereço de cobrança; o texto aponta para eles e oferece Pix ou cartão.

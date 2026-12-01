@@ -27,6 +27,24 @@ class WFMP_Sync {
 	}
 
 	/**
+	 * Uma nova tentativa criou outro pedido na Orders: o vínculo da tentativa anterior (recusada, cancelada)
+	 * sai, senão o `apply()` ignora o pedido novo ("id difere do guardado") e o comprador fica sem Pix/boleto.
+	 * A notificação tardia da tentativa antiga continua ignorada, pois o id guardado passa a ser o novo.
+	 *
+	 * @param array<string,mixed> $mp Resposta do `create_order`.
+	 */
+	public static function adopt( WC_Order $order, array $mp ): void {
+		$mp_id  = (string) ( $mp['id'] ?? '' );
+		$stored = (string) $order->get_meta( self::META_ORDER_ID );
+		if ( '' === $mp_id || '' === $stored || 0 === strcasecmp( $stored, $mp_id ) ) {
+			return;
+		}
+		foreach ( array( self::META_ORDER_ID, self::META_PAYMENT_ID, self::META_STATUS, '_mercadopago_3ds_url' ) as $meta ) {
+			$order->delete_meta_data( $meta );
+		}
+	}
+
+	/**
 	 * @param array<string,mixed> $mp     Pedido da Orders, recém-consultado.
 	 * @param string              $source `webhook`, `cron`, `polling`, `manual` ou `checkout` (vai na nota).
 	 * @return string Estado aplicado (`WFMP_Status::state()`), ou `skipped`.
