@@ -1,4 +1,4 @@
-# WooFlow Mercado Pago
+# WooFlow Pagamentos para Mercado Pago
 
 Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado Pago, com configuração completa no painel WooFlow (contrato `wfa_payment_providers` v1). Sem o painel, configura-se pela tela do WooCommerce.
 
@@ -22,3 +22,5 @@ php scripts/test-api.php
 0. Spike de API com a conta de teste (fecha as incógnitas da Orders; pré-requisito dos gateways).
 1. Esqueleto + contrato (**esta**).
 2. Pix. 3. Cartão (tokenização, 3DS, blocos). 4. Boleto. 5. Endurecimento e release.
+
+> Plugin independente. Usa a API pública do Mercado Pago e não tem vínculo, aval ou parceria com o Mercado Pago ou com o Mercado Libre. "Mercado Pago" é marca de seus titulares.
