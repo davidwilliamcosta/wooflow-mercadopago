@@ -10,7 +10,7 @@ class WFMP_Gateway_Boleto extends WFMP_Gateway_Base {
 		$this->id                 = 'dw_mercadopago_boleto';
 		$this->icon               = self::icon_url( 'boleto' );
 		$this->method_title       = __( 'Mercado Pago — Boleto', 'wooflow-mercadopago' );
-		$this->method_description = __( 'Boleto bancário com confirmação pelo webhook do Mercado Pago.', 'wooflow-mercadopago' );
+		$this->method_description = __( 'Boleto bancário com confirmação pelo webhook do Mercado Pago. Só aparece no checkout em pedidos de R$ 4,00 ou mais (mínimo da API).', 'wooflow-mercadopago' );
 		$this->has_fields         = false;
 		$this->supports           = array( 'products', 'refunds' );
 
@@ -35,7 +35,7 @@ class WFMP_Gateway_Boleto extends WFMP_Gateway_Base {
 			'boleto_due_days' => array(
 				'title'             => __( 'Vencimento (dias)', 'wooflow-mercadopago' ),
 				'type'              => 'number',
-				'description'       => __( 'De 1 a 25 dias corridos depois do pedido. O Mercado Pago passa o vencimento para o próximo dia útil quando cair em fim de semana ou feriado.', 'wooflow-mercadopago' ),
+				'description'       => __( 'De 1 a 25 dias corridos depois do pedido. O Mercado Pago passa o vencimento para o próximo dia útil quando cair em fim de semana ou feriado. O boleto só aparece no checkout em pedidos de R$ 4,00 ou mais.', 'wooflow-mercadopago' ),
 				'default'           => '3',
 				'custom_attributes' => array(
 					'min'  => '1',
