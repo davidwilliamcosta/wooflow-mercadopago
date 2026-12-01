@@ -4,7 +4,7 @@ Tags: mercado pago, pix, boleto, credit card, woocommerce
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.4.5
+Stable tag: 0.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,6 +68,9 @@ Yes, the gateway ids and order meta are different. Keep only one of them enabled
 
 == Changelog ==
 
+= 0.5.0 =
+* Distribution and updates through Freemius. Cleanup on uninstall now runs through the Freemius after_uninstall hook.
+
 = 0.4.5 =
 * Boleto and Pix retry after a failed attempt now adopts the new order instead of ignoring it.
 * Ambiguous refund answers (429, 5xx, timeout) are reconciled by fetching the order again.
@@ -86,6 +89,9 @@ Yes, the gateway ids and order meta are different. Keep only one of them enabled
 * Pix support.
 
 == Upgrade Notice ==
+
+= 0.5.0 =
+Adds Freemius for updates. No change in payment behavior.
 
 = 0.4.5 =
 Fixes retry after a failed boleto/Pix and refund handling when the API answers ambiguously.

@@ -26,7 +26,7 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/wooflow-mercadopago" release
 rsync -a \
 	--exclude='.git' --exclude='.gitignore' --exclude='.DS_Store' --exclude='._*' \
-	--exclude='/README.md' --exclude='/release/' --exclude='/scripts/' --exclude='/docs/' --exclude='node_modules/' \
+	--exclude='/README.md' --exclude='/freemius/.git' --exclude='/release/' --exclude='/scripts/' --exclude='/docs/' --exclude='node_modules/' \
 	./ "$stage/wooflow-mercadopago/"
 
 out="release/wooflow-mercadopago-$header.zip"

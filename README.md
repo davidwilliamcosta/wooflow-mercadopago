@@ -2,7 +2,7 @@
 
 Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado Pago, com configuração completa no painel WooFlow (contrato `wfa_payment_providers` v1). Sem o painel, configura-se pela tela do WooCommerce.
 
-**Estado: 0.4.5, Fases 1 a 4 prontas** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
+**Estado: 0.5.0, Fases 1 a 4 prontas, distribuição pelo Freemius (id 47200)** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
 
 ## O que faz
 
@@ -36,6 +36,6 @@ for t in scripts/test-*.php; do php "$t" | tail -1; done
 scripts/package.sh   # roda os testes, confere a versão e gera release/wooflow-mercadopago-<versão>.zip
 ```
 
-Ao desativar o plugin os eventos agendados saem; ao desinstalar, também saem as options `dw_mercadopago*` e as metas `_mercadopago_*`.
+Ao desativar o plugin os eventos agendados saem; ao desinstalar (gancho `after_uninstall` do Freemius; `uninstall.php` é proibido com o SDK), também saem as options `dw_mercadopago*` e as metas `_mercadopago_*`.
 
 > Plugin independente. Usa a API pública do Mercado Pago e não tem vínculo, aval ou parceria com o Mercado Pago ou com o Mercado Libre. "Mercado Pago" é marca de seus titulares.
