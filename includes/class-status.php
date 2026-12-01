@@ -88,6 +88,28 @@ class WFMP_Status {
 		return is_array( $payments ) && isset( $payments[0] ) && is_array( $payments[0] ) ? $payments[0] : array();
 	}
 
+	/** Motivo detalhado do pedido, em minúsculas (`cc_rejected_*`, `accredited`…). @param array<string,mixed> $mp */
+	public static function detail( array $mp ): string {
+		$payment = self::first_payment( $mp );
+		$detail  = (string) ( $payment['status_detail'] ?? '' );
+		if ( '' === $detail || 'failed' === strtolower( $detail ) ) {
+			$detail = (string) ( $mp['status_detail'] ?? $detail );
+		}
+		return strtolower( $detail );
+	}
+
+	/**
+	 * Endereço do desafio 3DS que o comprador precisa abrir, ou vazio. Só
+	 * aceita HTTPS (o iframe nunca carrega outra coisa).
+	 *
+	 * @param array<string,mixed> $mp
+	 */
+	public static function challenge_url( array $mp ): string {
+		$payment = self::first_payment( $mp );
+		$url     = $payment['payment_method']['transaction_security']['url'] ?? '';
+		return is_string( $url ) && 0 === strpos( $url, 'https://' ) ? $url : '';
+	}
+
 	/** Chave guardada em meta para dizer "já apliquei este estado". @param array<string,mixed> $mp */
 	public static function fingerprint( array $mp ): string {
 		return strtolower( (string) ( $mp['status'] ?? '' ) ) . '/' . strtolower( (string) ( $mp['status_detail'] ?? '' ) );

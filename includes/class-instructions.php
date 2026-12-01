@@ -14,6 +14,7 @@ class WFMP_Instructions {
 
 	public static function register(): void {
 		add_action( 'woocommerce_thankyou_dw_mercadopago_pix', array( self::class, 'render_thankyou' ) );
+		add_action( 'woocommerce_thankyou_dw_mercadopago', array( self::class, 'render_card_thankyou' ) );
 		add_action( 'woocommerce_view_order', array( self::class, 'render_view_order' ), 5 );
 		add_action( 'woocommerce_email_after_order_table', array( self::class, 'render_email' ), 10, 4 );
 		add_action( 'wp_ajax_' . self::AJAX, array( self::class, 'ajax_status' ) );
@@ -39,6 +40,41 @@ class WFMP_Instructions {
 		if ( $order instanceof WC_Order && self::waiting( $order ) ) {
 			self::render( $order, false );
 		}
+	}
+
+	/**
+	 * Cartão na página de obrigado: confirmação em andamento e, quando o banco
+	 * pede, o desafio 3DS dentro de um iframe do próprio Mercado Pago.
+	 */
+	public static function render_card_thankyou( $order_id ): void {
+		$order = wc_get_order( (int) $order_id );
+		if ( ! $order instanceof WC_Order || 'dw_mercadopago' !== $order->get_payment_method() || ! $order->has_status( array( 'on-hold', 'pending' ) ) ) {
+			return;
+		}
+		$url = (string) $order->get_meta( '_mercadopago_3ds_url' );
+		$id  = 'wfmp-card-wait-' . $order->get_id();
+
+		echo '<section class="wfmp-pix" id="' . esc_attr( $id ) . '" style="margin:0 0 2em;padding:1.25em;border:1px solid #ddd;border-radius:8px;max-width:640px;">';
+		echo '<h2 style="margin-top:0">' . esc_html( '' !== $url ? __( 'Confirme o pagamento com seu banco', 'wooflow-mercadopago' ) : __( 'Confirmando o pagamento', 'wooflow-mercadopago' ) ) . '</h2>';
+		if ( '' !== $url && 0 === strpos( $url, 'https://' ) ) {
+			echo '<iframe title="' . esc_attr__( 'Confirmação do banco', 'wooflow-mercadopago' ) . '" src="' . esc_url( $url ) . '" style="width:100%;height:520px;border:0" referrerpolicy="origin" allow="payment"></iframe>';
+		}
+		echo '<p data-wfmp-status>' . esc_html__( 'Aguardando a confirmação. Esta página atualiza sozinha quando o pagamento for aprovado.', 'wooflow-mercadopago' ) . '</p>';
+		echo '<p data-wfmp-retry hidden><a class="button" href="' . esc_url( $order->get_checkout_payment_url() ) . '">' . esc_html__( 'Tentar pagar de novo', 'wooflow-mercadopago' ) . '</a></p>';
+		echo '</section>';
+
+		$config = array(
+			'root'    => '#' . $id,
+			'expires' => 0,
+			'ajax'    => admin_url( 'admin-ajax.php' ),
+			'action'  => self::AJAX,
+			'order'   => $order->get_id(),
+			'key'     => $order->get_order_key(),
+			'poll'    => true,
+			'paid'    => __( 'Pagamento confirmado! Obrigado.', 'wooflow-mercadopago' ),
+			'expired' => '',
+		);
+		wp_print_inline_script_tag( 'window.wfmpPix=' . wp_json_encode( $config ) . ';' . self::script() );
 	}
 
 	/** @param mixed $order */
@@ -104,12 +140,14 @@ var tm=r.querySelector('[data-wfmp-timer]'),left=r.querySelector('[data-wfmp-lef
 function tick(){if(!tm||!c.expires)return;var s=c.expires-Math.floor(Date.now()/1000);if(s<=0){tm.hidden=true;st.textContent=c.expired;return false;}
 var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60,p=function(n){return(n<10?'0':'')+n;};left.textContent=(h?h+':':'')+p(m)+':'+p(x);tm.hidden=false;return true;}
 if(tick()){setInterval(tick,1000);}
-if(!c.poll)return;var busy=false,n=0;
+if(!c.poll)return;var busy=false,n=0,t=null;function later(ms){clearTimeout(t);t=setTimeout(poll,ms);}
 function poll(){if(busy)return;busy=true;var f=new FormData();f.append('action',c.action);f.append('order_id',c.order);f.append('key',c.key);
 fetch(c.ajax,{method:'POST',body:f,credentials:'same-origin'}).then(function(x){return x.json();}).then(function(j){busy=false;
 if(j&&j.success&&j.data&&j.data.paid){st.textContent=c.paid;if(j.data.redirect){setTimeout(function(){location.href=j.data.redirect;},800);}return;}
-n++;setTimeout(poll,n<20?5000:15000);}).catch(function(){busy=false;setTimeout(poll,15000);});}
-setTimeout(poll,5000);})();
+if(j&&j.success&&j.data&&j.data.failed){st.textContent=j.data.message;var rt=r.querySelector('[data-wfmp-retry]');if(rt){rt.hidden=false;}return;}
+n++;later(n<20?5000:15000);}).catch(function(){busy=false;later(15000);});}
+window.addEventListener('message',function(e){if(/mercado(pago|libre)\.com/.test(e.origin||'')){later(1500);}});
+later(5000);})();
 JS;
 	}
 
@@ -118,7 +156,7 @@ JS;
 		$key      = isset( $_POST['key'] ) ? sanitize_text_field( wp_unslash( $_POST['key'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
 		$order    = $order_id ? wc_get_order( $order_id ) : null;
 
-		if ( ! $order instanceof WC_Order || '' === $key || ! hash_equals( $order->get_order_key(), $key ) || 'dw_mercadopago_pix' !== $order->get_payment_method() ) {
+		if ( ! $order instanceof WC_Order || '' === $key || ! hash_equals( $order->get_order_key(), $key ) || ! WFMP_Sync::is_ours( $order ) ) {
 			wp_send_json_error( array(), 403 );
 		}
 
@@ -134,11 +172,15 @@ JS;
 			}
 		}
 
-		$paid = $order instanceof WC_Order && $order->is_paid();
+		$paid   = $order instanceof WC_Order && $order->is_paid();
+		$failed = $order instanceof WC_Order && ! $paid && $order->has_status( array( 'failed', 'cancelled' ) );
 		wp_send_json_success(
 			array(
 				'paid'     => $paid,
+				'failed'   => $failed,
+				'message'  => $failed ? __( 'O pagamento não foi aprovado.', 'wooflow-mercadopago' ) : '',
 				'redirect' => $paid ? $order->get_checkout_order_received_url() : '',
+				'retry'    => $failed ? $order->get_checkout_payment_url() : '',
 			)
 		);
 	}

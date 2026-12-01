@@ -7,12 +7,14 @@ defined( 'ABSPATH' ) || exit;
  */
 class WFMP_Gateway extends WFMP_Gateway_Base {
 
+	protected const READY = true;
+
 	public function __construct() {
 		$this->id                 = 'dw_mercadopago';
 		$this->method_title       = __( 'Mercado Pago — Cartão de crédito', 'wooflow-mercadopago' );
 		$this->method_description = __( 'Cartão pela API de pedidos do Mercado Pago. As credenciais deste método valem também para Pix e boleto.', 'wooflow-mercadopago' );
 		$this->has_fields         = true;
-		$this->supports           = array( 'products' );
+		$this->supports           = array( 'products', 'refunds' );
 
 		$this->init_form_fields();
 		$this->init_settings();
@@ -43,6 +45,27 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 			),
 			'title'          => $common['title'],
 			'description'    => $common['description'],
+			'max_installments' => array(
+				'title'             => __( 'Máximo de parcelas', 'wooflow-mercadopago' ),
+				'type'              => 'number',
+				'description'       => __( 'De 1 a 12. Quem define as parcelas sem juros e os juros do parcelamento é a sua conta do Mercado Pago; aqui você só limita quantas aparecem.', 'wooflow-mercadopago' ),
+				'default'           => '12',
+				'custom_attributes' => array(
+					'min'  => '1',
+					'max'  => '12',
+					'step' => '1',
+				),
+			),
+			'three_ds'       => array(
+				'title'       => __( 'Autenticação 3DS', 'wooflow-mercadopago' ),
+				'type'        => 'select',
+				'description' => __( 'Com "Quando houver risco", o banco pode pedir uma confirmação ao comprador em uma janela dentro da página de obrigado, e a responsabilidade por fraude passa para o banco. Com "Nunca", o pagamento segue sem essa etapa.', 'wooflow-mercadopago' ),
+				'default'     => 'on_fraud_risk',
+				'options'     => array(
+					'on_fraud_risk' => __( 'Quando houver risco (recomendado)', 'wooflow-mercadopago' ),
+					'never'         => __( 'Nunca', 'wooflow-mercadopago' ),
+				),
+			),
 			'access_token'   => array(
 				'title'       => __( 'Access token', 'wooflow-mercadopago' ),
 				'type'        => 'password',
@@ -81,7 +104,163 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 		if ( ! in_array( $settings['environment'] ?? '', array( 'sandbox', 'production' ), true ) ) {
 			$settings['environment'] = 'sandbox';
 		}
+		if ( ! in_array( $settings['three_ds'] ?? '', WFMP_Payload::THREEDS_MODES, true ) ) {
+			$settings['three_ds'] = 'on_fraud_risk';
+		}
+		$settings['max_installments'] = (string) max( 1, min( 12, (int) ( $settings['max_installments'] ?? 12 ) ) );
 		return $settings;
+	}
+
+	public function max_installments(): int {
+		return max( 1, min( 12, (int) $this->get_option( 'max_installments', '12' ) ) );
+	}
+
+	/** Cartão só vale em reais e com a chave pública informada (o formulário roda no navegador). */
+	public function is_available() {
+		if ( 'BRL' !== get_woocommerce_currency() || ! WFMP_Card_Form::usable() ) {
+			return false;
+		}
+		return parent::is_available();
+	}
+
+	public function payment_fields(): void {
+		$description = trim( (string) $this->get_description() );
+		if ( '' !== $description ) {
+			echo wp_kses_post( wpautop( wptexturize( $description ) ) );
+		}
+		echo WFMP_Card_Form::markup( 'production' !== WFMP_API::environment() && current_user_can( 'manage_woocommerce' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- marcação própria, já escapada.
+	}
+
+	/**
+	 * Cobra o cartão com o token gerado no navegador.
+	 *
+	 * Idempotência: a chave só muda depois de uma recusa; reenviar o mesmo
+	 * pedido (clique duplo, falha de rede) devolve o mesmo resultado e não
+	 * cobra duas vezes. Se o pedido já tem um pedido no Mercado Pago pago ou em
+	 * andamento, ele é reconsultado em vez de criado de novo.
+	 */
+	public function process_payment( $order_id ) {
+		$order = wc_get_order( $order_id );
+		if ( ! $order instanceof WC_Order ) {
+			wc_add_notice( __( 'Pedido não encontrado.', 'wooflow-mercadopago' ), 'error' );
+			return array( 'result' => 'fail' );
+		}
+
+		$existing = $this->resume_existing( $order );
+		if ( null !== $existing ) {
+			return $existing;
+		}
+
+		$in = WFMP_Card_Form::request( $_POST ); // phpcs:ignore WordPress.Security.NonceVerification -- o WooCommerce confere o nonce do checkout.
+		if ( '' === $in['token'] || '' === $in['method_id'] ) {
+			wc_add_notice( __( 'Não foi possível ler os dados do cartão. Atualize a página e tente de novo.', 'wooflow-mercadopago' ), 'error' );
+			return array( 'result' => 'fail' );
+		}
+
+		$payer = WFMP_Customer::payer_from_order( $order );
+		if ( ! is_email( $payer['email'] ) ) {
+			wc_add_notice( __( 'Informe um e-mail válido para pagar com cartão.', 'wooflow-mercadopago' ), 'error' );
+			return array( 'result' => 'fail' );
+		}
+
+		$cents        = WFMP_API::to_cents( $order->get_total() );
+		$installments = WFMP_Messages::clamp_installments( $in['installments'], $this->max_installments() );
+		$attempt      = max( 1, (int) $order->get_meta( '_mercadopago_attempt' ) );
+		$key          = WFMP_API::idempotency_key( $order->get_id(), 'card' . $cents, $attempt );
+
+		try {
+			$mp = WFMP_API::account()->create_order(
+				WFMP_Payload::card( $order->get_id(), $cents, $payer, $in['token'], $in['method_id'], $in['type'], $installments, (string) $this->get_option( 'three_ds', 'on_fraud_risk' ) ),
+				$key,
+				$in['device']
+			);
+		} catch ( WFMP_Exception $e ) {
+			return $this->fail( $order, $attempt, $e );
+		}
+
+		$order->update_meta_data( WFMP_Sync::META_METHOD, 'card' );
+		$order->update_meta_data( '_mercadopago_card_brand', $in['method_id'] );
+		$order->update_meta_data( '_mercadopago_installments', (string) $installments );
+		return $this->conclude( $order, $mp, $attempt );
+	}
+
+	/**
+	 * Pedido que já tem cobrança no Mercado Pago: reconsulta e segue (pago ou em
+	 * andamento) ou limpa o vínculo (recusado, cancelado) para uma nova tentativa.
+	 *
+	 * @return array<string,string>|null Resposta do `process_payment`, ou null para cobrar de novo.
+	 */
+	private function resume_existing( WC_Order $order ): ?array {
+		$mp_id = (string) $order->get_meta( WFMP_Sync::META_ORDER_ID );
+		if ( '' === $mp_id ) {
+			return null;
+		}
+		try {
+			$mp = WFMP_API::account()->get_order( $mp_id );
+		} catch ( WFMP_Exception $e ) {
+			wc_add_notice( __( 'Não foi possível confirmar o pagamento deste pedido agora. Aguarde um instante e tente de novo.', 'wooflow-mercadopago' ), 'error' );
+			return array( 'result' => 'fail' );
+		}
+		if ( in_array( WFMP_Status::state( $mp ), array( 'paid', 'pending' ), true ) ) {
+			return $this->conclude( $order, $mp, max( 1, (int) $order->get_meta( '_mercadopago_attempt' ) ) );
+		}
+		foreach ( array( WFMP_Sync::META_ORDER_ID, WFMP_Sync::META_PAYMENT_ID, WFMP_Sync::META_STATUS, '_mercadopago_3ds_url' ) as $meta ) {
+			$order->delete_meta_data( $meta );
+		}
+		$order->save();
+		return null;
+	}
+
+	/** Aplica a resposta da Orders e decide o que o comprador vê. @param array<string,mixed> $mp @return array<string,string> */
+	private function conclude( WC_Order $order, array $mp, int $attempt ): array {
+		$state = WFMP_Sync::apply( $order, $mp, 'checkout' );
+		$order = wc_get_order( $order->get_id() );
+		if ( ! $order instanceof WC_Order ) {
+			return array( 'result' => 'fail' );
+		}
+
+		if ( 'failed' === $state || 'cancelled' === $state || 'ignore' === $state || 'skipped' === $state ) {
+			$detail = WFMP_Status::detail( $mp );
+			$order->update_meta_data( '_mercadopago_attempt', (string) ( $attempt + 1 ) );
+			$order->save();
+			WFMP_Logger::log( sprintf( 'Pedido %d: cartão não aprovado (%s).', $order->get_id(), $detail ), 'warning' );
+			wc_add_notice( WFMP_Messages::decline( $detail ), 'error' );
+			return array( 'result' => 'fail' );
+		}
+
+		$challenge = WFMP_Status::challenge_url( $mp );
+		if ( '' !== $challenge ) {
+			$order->update_meta_data( '_mercadopago_3ds_url', $challenge );
+			$order->save();
+		}
+
+		if ( function_exists( 'WC' ) && WC()->cart ) {
+			WC()->cart->empty_cart();
+		}
+		return array(
+			'result'   => 'success',
+			'redirect' => $this->get_return_url( $order ),
+		);
+	}
+
+	/** Falha ao criar a cobrança: recusa (402), pedido inválido (4xx) ou erro técnico. @return array<string,string> */
+	private function fail( WC_Order $order, int $attempt, WFMP_Exception $e ): array {
+		$data = $e->data();
+		if ( $e->is_declined() && $data ) {
+			return $this->conclude( $order, $data, $attempt );
+		}
+
+		// Erro de rede ou 5xx: a mesma chave segue valendo, e a repetição não cobra duas vezes.
+		if ( $e->http_status() >= 400 && $e->http_status() < 500 ) {
+			$order->update_meta_data( '_mercadopago_attempt', (string) ( $attempt + 1 ) );
+			$order->save();
+		}
+		WFMP_Logger::log( sprintf( 'Pedido %d: criação do pagamento com cartão falhou: %s', $order->get_id(), $e->getMessage() ), 'error' );
+		wc_add_notice(
+			$e->is_safe_for_customer() ? $e->getMessage() : __( 'Não foi possível processar o cartão agora. Tente novamente em instantes.', 'wooflow-mercadopago' ),
+			'error'
+		);
+		return array( 'result' => 'fail' );
 	}
 
 	/**

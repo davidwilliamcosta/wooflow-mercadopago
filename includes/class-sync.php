@@ -132,7 +132,21 @@ class WFMP_Sync {
 
 		$order->payment_complete( (string) ( $payment['id'] ?? $mp['id'] ?? '' ) );
 		$order->add_order_note( __( 'Mercado Pago: pagamento confirmado.', 'wooflow-mercadopago' ) );
+		$order->delete_meta_data( '_mercadopago_3ds_url' );
 		WFMP_Pix_Expiry::unschedule( $order->get_id() );
+
+		// Parcelamento com juros: o Mercado Pago cobra o acréscimo do comprador, e o pedido continua no valor da loja.
+		if ( $paid > $expected ) {
+			$order->add_order_note(
+				sprintf(
+					/* translators: 1: valor cobrado do comprador, 2: valor do pedido, 3: acréscimo. */
+					__( 'Mercado Pago: o comprador pagou %1$s no parcelamento (pedido de %2$s, acréscimo de %3$s dos juros). O acréscimo não entra no total do pedido.', 'wooflow-mercadopago' ),
+					wp_strip_all_tags( wc_price( $paid / 100 ) ),
+					wp_strip_all_tags( wc_price( $expected / 100 ) ),
+					wp_strip_all_tags( wc_price( ( $paid - $expected ) / 100 ) )
+				)
+			);
+		}
 	}
 
 	/**

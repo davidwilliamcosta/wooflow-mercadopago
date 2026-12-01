@@ -136,8 +136,8 @@ class WFMP_API {
 	 * @param array<string,mixed> $payload Corpo da Orders.
 	 * @return array<string,mixed>
 	 */
-	public function create_order( array $payload, string $idempotency_key ): array {
-		return $this->request( 'POST', '/v1/orders', $payload, $idempotency_key );
+	public function create_order( array $payload, string $idempotency_key, string $device_session_id = '' ): array {
+		return $this->request( 'POST', '/v1/orders', $payload, $idempotency_key, $device_session_id );
 	}
 
 	/** @return array<string,mixed> */
@@ -181,7 +181,7 @@ class WFMP_API {
 	 * @param array<string,mixed>|null $body
 	 * @return array<string,mixed>
 	 */
-	public function request( string $method, string $path, ?array $body = null, string $idempotency_key = '' ): array {
+	public function request( string $method, string $path, ?array $body = null, string $idempotency_key = '', string $device_session_id = '' ): array {
 		if ( '' === $this->token ) {
 			throw new WFMP_Exception( __( 'O access token do Mercado Pago não está configurado.', 'wooflow-mercadopago' ) );
 		}
@@ -193,6 +193,11 @@ class WFMP_API {
 		);
 		if ( '' !== $idempotency_key ) {
 			$headers['X-Idempotency-Key'] = $idempotency_key;
+		}
+		// Identificador do dispositivo (security.js) para o antifraude: só letras, números e hífen.
+		$device_session_id = preg_replace( '/[^A-Za-z0-9_\-]/', '', $device_session_id );
+		if ( '' !== $device_session_id && strlen( $device_session_id ) <= 300 ) {
+			$headers['X-meli-session-id'] = $device_session_id;
 		}
 
 		$args = array(

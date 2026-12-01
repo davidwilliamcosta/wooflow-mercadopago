@@ -1,0 +1,23 @@
+/* Formulário de cartão do Mercado Pago. Usa as cores do tema (herda), só com reserva. */
+.wfmp-card { margin: 0.75em 0 0; }
+.wfmp-card__row { margin: 0 0 0.9em; }
+.wfmp-card__row label { display: block; margin-bottom: 0.3em; font-size: 0.9em; }
+.wfmp-card__row input,
+.wfmp-card__row select { width: 100%; box-sizing: border-box; }
+.wfmp-card__split { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75em; }
+.wfmp-card__secure {
+	display: block;
+	min-height: 2.6em;
+	padding: 0 0.6em;
+	border: 1px solid var(--wfmp-border, rgba(0, 0, 0, 0.25));
+	border-radius: var(--wfmp-radius, 4px);
+	background: var(--wfmp-bg, #fff);
+	box-sizing: border-box;
+	overflow: hidden;
+}
+.wfmp-card__secure iframe { height: 2.6em !important; }
+.wfmp-card__status { margin: 0.5em 0; font-size: 0.9em; opacity: 0.8; }
+.wfmp-card__errors { margin: 0.5em 0; padding: 0.6em 0.8em; border-left: 3px solid var(--wfmp-error, #b32d2e); background: rgba(179, 45, 46, 0.08); }
+.wfmp-card__sandbox { margin: 0 0 0.75em; padding: 0.5em 0.7em; border-radius: 4px; background: rgba(0, 0, 0, 0.05); font-size: 0.85em; }
+.wfmp-blocks__description { margin: 0 0 0.75em; }
+@media (max-width: 480px) { .wfmp-card__split { grid-template-columns: 1fr; } }
