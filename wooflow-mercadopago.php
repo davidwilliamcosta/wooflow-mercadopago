@@ -43,6 +43,17 @@ add_action(
 	}
 );
 
+// Desativar tira os eventos agendados (o Pix e o boleto pendentes voltam a ser reconciliados ao reativar).
+register_deactivation_hook(
+	__FILE__,
+	static function (): void {
+		wp_clear_scheduled_hook( 'wfmp_reconcile' );
+		if ( function_exists( 'wp_unschedule_hook' ) ) {
+			wp_unschedule_hook( 'wfmp_pix_expiry' );
+		}
+	}
+);
+
 add_action( 'plugins_loaded', 'wfmp_init', 11 );
 
 function wfmp_init(): void {
@@ -69,6 +80,7 @@ function wfmp_init(): void {
 	require_once WFMP_PATH . 'includes/class-status.php';
 	require_once WFMP_PATH . 'includes/class-pix-expiry.php';
 	require_once WFMP_PATH . 'includes/class-sync.php';
+	require_once WFMP_PATH . 'includes/class-reconcile.php';
 	require_once WFMP_PATH . 'includes/class-webhook.php';
 	require_once WFMP_PATH . 'includes/class-instructions.php';
 	require_once WFMP_PATH . 'includes/class-admin-order.php';
@@ -82,6 +94,7 @@ function wfmp_init(): void {
 	WFMP_Provider::register();
 	WFMP_Webhook::register();
 	WFMP_Pix_Expiry::register();
+	WFMP_Reconcile::register();
 	WFMP_Instructions::register();
 	WFMP_Admin_Order::register();
 	WFMP_Card_Form::register();

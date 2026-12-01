@@ -2,7 +2,20 @@
 
 Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado Pago, com configuração completa no painel WooFlow (contrato `wfa_payment_providers` v1). Sem o painel, configura-se pela tela do WooCommerce.
 
-**Estado: 0.1.0, Fase 1 (esqueleto e contrato).** Os três métodos aparecem na lista e na gaveta do painel, mas **ainda não cobram** (`is_available()` é falso até a fase de cada um). Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`.
+**Estado: 0.4.0, Fases 1 a 4 prontas** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
+
+## O que faz
+
+- **Cartão** (crédito/débito): campos seguros do Mercado Pago.js, parcelas, 3DS quando o banco pede, reembolso total e parcial.
+- **Pix**: QR Code e copia e cola, contagem regressiva, confirmação pela página e pelo webhook, cancelamento no vencimento (consulta antes de cancelar).
+- **Boleto**: exige CPF/CNPJ e endereço completo, mínimo de R$ 4,00, vencimento de 1 a 25 dias; linha digitável e link na página de obrigado, na conta e no e-mail.
+- **Webhook** `orders` com `x-signature` validada (HMAC-SHA256, segredo por ambiente) e sempre reconsultando o pedido na API antes de agir.
+- **Reconciliação** de hora em hora: pedido `on-hold` cujo webhook se perdeu é consultado e atualizado (no máximo 20 por rodada, 15 s).
+- Funciona com o checkout clássico, o WooFlow Checkout em etapas e o checkout em blocos; HPOS declarado.
+
+## Requisitos
+
+PHP 8.1+, WordPress 6.4+, WooCommerce, SSL no site e credenciais de produção ativadas na conta do Mercado Pago.
 
 ## Ids e convivência com o plugin oficial
 
@@ -13,14 +26,15 @@ Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado
 ## Testes puros (sem WordPress, sem rede)
 
 ```
-php scripts/test-logger.php
-php scripts/test-api.php
+for t in scripts/test-*.php; do php "$t" | tail -1; done
 ```
 
-## Fases
+## Empacotar
 
-0. Spike de API com a conta de teste (fecha as incógnitas da Orders; pré-requisito dos gateways).
-1. Esqueleto + contrato (**esta**).
-2. Pix. 3. Cartão (tokenização, 3DS, blocos). 4. Boleto. 5. Endurecimento e release.
+```
+scripts/package.sh   # roda os testes, confere a versão e gera release/wooflow-mercadopago-<versão>.zip
+```
+
+Ao desativar o plugin os eventos agendados saem; ao desinstalar, também saem as options `dw_mercadopago*` e as metas `_mercadopago_*`.
 
 > Plugin independente. Usa a API pública do Mercado Pago e não tem vínculo, aval ou parceria com o Mercado Pago ou com o Mercado Libre. "Mercado Pago" é marca de seus titulares.
