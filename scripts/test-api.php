@@ -63,6 +63,10 @@ try { $api->create_order( array(), 'k' ); } catch ( WFMP_Exception $e ) { $err =
 check( '402 é recusa', $err->is_declined(), true );
 check( '402 lê errors[0]', $err->getMessage(), 'O Mercado Pago recusou a operação: Pagamento recusado (cc_rejected_other_reason)' );
 
+WFMP_API::$transport = fn() => resp( 402, array( 'errors' => array( array( 'message' => 'x' ) ), 'data' => array( 'id' => 'ORD1', 'status' => 'failed' ) ) );
+try { $api->create_order( array(), 'k' ); } catch ( WFMP_Exception $e ) { $err = $e; }
+check( '402 guarda o pedido devolvido', $err->data(), array( 'id' => 'ORD1', 'status' => 'failed' ) );
+
 WFMP_API::$transport = fn() => resp( 400, array( 'message' => 'bad request' ) );
 try { $api->me(); } catch ( WFMP_Exception $e ) { $err = $e; }
 check( 'forma antiga message', $err->getMessage(), 'O Mercado Pago recusou a operação: bad request' );
@@ -82,5 +86,21 @@ check( 'access_token salvo', WFMP_API::account_token(), 'APP_USR-x' );
 check( 'ambiente produção', WFMP_API::environment(), 'production' );
 $GLOBALS['wfmp_options']['woocommerce_dw_mercadopago_settings']['environment'] = 'qualquer';
 check( 'ambiente inválido vira teste', WFMP_API::environment(), 'sandbox' );
+
+echo "segredo do webhook por modo\n";
+$GLOBALS['wfmp_options']['woocommerce_dw_mercadopago_settings'] = array( 'environment' => 'sandbox', 'webhook_secret_test' => ' seg-teste ', 'webhook_secret_prod' => 'seg-prod' );
+check( 'teste usa o segredo de teste', WFMP_API::webhook_secret(), 'seg-teste' );
+$GLOBALS['wfmp_options']['woocommerce_dw_mercadopago_settings']['environment'] = 'production';
+check( 'produção usa o de produção', WFMP_API::webhook_secret(), 'seg-prod' );
+$GLOBALS['wfmp_options']['woocommerce_dw_mercadopago_settings'] = array( 'environment' => 'production', 'webhook_secret_test' => 'so-teste' );
+check( 'produção sem o seu não cai no de teste', WFMP_API::webhook_secret(), '' );
+
+echo "corpo e cancelamento\n";
+$sent = null;
+WFMP_API::$transport = function ( $method, $url, $args ) use ( &$sent ) { $sent = array( $method, $url, $args['body'] ?? null ); return resp( 200, array( 'id' => 'ORD1', 'status' => 'canceled' ) ); };
+$GLOBALS['wfmp_options']['woocommerce_dw_mercadopago_settings'] = array( 'access_token' => 'APP_USR-x' );
+WFMP_API::account()->cancel_order( 'ORD1', 'k' );
+check( 'cancelar é POST em /cancel', array( $sent[0], $sent[1] ), array( 'POST', 'https://api.mercadopago.com/v1/orders/ORD1/cancel' ) );
+check( 'corpo vazio vai como {}', $sent[2], '{}' );
 
 finish();

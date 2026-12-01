@@ -1,0 +1,194 @@
+<?php
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Aplica no pedido do WooCommerce o que a Orders diz. Único lugar que muda o
+ * status do pedido: webhook, cron, polling e o botão "Consultar" passam por aqui.
+ *
+ * Sempre recebe o pedido que a API acabou de devolver (reconsulta), nunca o
+ * corpo cru do webhook. Idempotente: aplicar duas vezes o mesmo estado não
+ * repete nota nem transição.
+ */
+class WFMP_Sync {
+
+	public const META_ORDER_ID    = '_mercadopago_order_id';
+	public const META_PAYMENT_ID  = '_mercadopago_payment_id';
+	public const META_STATUS      = '_mercadopago_status';
+	public const META_METHOD      = '_mercadopago_method';
+	public const META_REFUNDED    = '_mercadopago_refunded_cents';
+	public const META_CHARGEBACK  = '_mercadopago_chargeback';
+	public const META_PIX_EXPIRES = '_mercadopago_pix_expires';
+
+	public static function is_ours( WC_Order $order ): bool {
+		return 0 === strpos( (string) $order->get_payment_method(), 'dw_mercadopago' );
+	}
+
+	/**
+	 * @param array<string,mixed> $mp     Pedido da Orders, recém-consultado.
+	 * @param string              $source `webhook`, `cron`, `polling`, `manual` ou `checkout` (vai na nota).
+	 * @return string Estado aplicado (`WFMP_Status::state()`), ou `skipped`.
+	 */
+	public static function apply( WC_Order $order, array $mp, string $source ): string {
+		if ( ! self::is_ours( $order ) ) {
+			return 'skipped';
+		}
+
+		// O pedido da Orders tem de ser o deste pedido do Woo: confere a referência e o id guardado.
+		$reference = (string) ( $mp['external_reference'] ?? '' );
+		if ( '' !== $reference && (int) $reference !== $order->get_id() ) {
+			WFMP_Logger::log( sprintf( 'Pedido %d: external_reference %s não confere; ignorado.', $order->get_id(), $reference ), 'warning' );
+			return 'skipped';
+		}
+		$mp_id  = (string) ( $mp['id'] ?? '' );
+		$stored = (string) $order->get_meta( self::META_ORDER_ID );
+		if ( '' !== $stored && '' !== $mp_id && 0 !== strcasecmp( $stored, $mp_id ) ) {
+			WFMP_Logger::log( sprintf( 'Pedido %d: id %s difere do guardado; ignorado.', $order->get_id(), $mp_id ), 'warning' );
+			return 'skipped';
+		}
+		if ( '' === $stored && '' !== $mp_id ) {
+			$order->update_meta_data( self::META_ORDER_ID, $mp_id );
+		}
+
+		$payment = WFMP_Status::first_payment( $mp );
+		if ( ! empty( $payment['id'] ) && '' === (string) $order->get_meta( self::META_PAYMENT_ID ) ) {
+			$order->update_meta_data( self::META_PAYMENT_ID, (string) $payment['id'] );
+		}
+		self::store_pix( $order, $payment );
+
+		$state       = WFMP_Status::state( $mp );
+		$fingerprint = WFMP_Status::fingerprint( $mp );
+		$changed     = $fingerprint !== (string) $order->get_meta( self::META_STATUS );
+
+		switch ( $state ) {
+			case 'paid':
+				self::apply_paid( $order, $mp, $payment, $source );
+				break;
+			case 'pending':
+				if ( $order->has_status( array( 'pending', 'failed' ) ) ) {
+					$order->update_status( 'on-hold', __( 'Mercado Pago: aguardando o pagamento.', 'wooflow-mercadopago' ) );
+				}
+				break;
+			case 'failed':
+				if ( ! $order->is_paid() && ! $order->has_status( 'failed' ) ) {
+					$order->update_status( 'failed', __( 'Mercado Pago: pagamento não aprovado.', 'wooflow-mercadopago' ) );
+				}
+				break;
+			case 'cancelled':
+				if ( ! $order->is_paid() && $order->has_status( array( 'pending', 'on-hold', 'failed' ) ) ) {
+					$order->update_status( 'cancelled', __( 'Mercado Pago: pagamento cancelado ou expirado.', 'wooflow-mercadopago' ) );
+				}
+				break;
+			case 'chargeback':
+				if ( 'yes' !== (string) $order->get_meta( self::META_CHARGEBACK ) ) {
+					$order->update_meta_data( self::META_CHARGEBACK, 'yes' );
+					$order->add_order_note( __( 'Mercado Pago: o comprador contestou a cobrança (chargeback). O pedido não muda de status sozinho; confira o caso no painel do Mercado Pago.', 'wooflow-mercadopago' ) );
+					WFMP_Logger::log( sprintf( 'Pedido %d: chargeback.', $order->get_id() ), 'warning' );
+				}
+				break;
+		}
+
+		if ( in_array( $state, array( 'paid', 'refunded' ), true ) ) {
+			self::sync_refunds( $order, WFMP_Status::refunded_cents( $mp ) );
+		}
+
+		if ( $changed ) {
+			$order->update_meta_data( self::META_STATUS, $fingerprint );
+			WFMP_Logger::log( sprintf( 'Pedido %d: %s (%s) pela origem %s.', $order->get_id(), $fingerprint, $state, $source ) );
+		}
+		$order->save();
+		return $state;
+	}
+
+	/** @param array<string,mixed> $mp @param array<string,mixed> $payment */
+	private static function apply_paid( WC_Order $order, array $mp, array $payment, string $source ): void {
+		if ( $order->is_paid() ) {
+			return;
+		}
+		$expected = WFMP_API::to_cents( $order->get_total() );
+		$paid     = WFMP_Status::paid_cents( $mp );
+		if ( $paid < $expected ) {
+			// Pago a menor: não libera o pedido. O lojista decide (cobrar a diferença ou devolver).
+			if ( ! $order->has_status( 'on-hold' ) ) {
+				$order->update_status( 'on-hold' );
+			}
+			if ( 'yes' !== (string) $order->get_meta( '_mercadopago_underpaid' ) ) {
+				$order->update_meta_data( '_mercadopago_underpaid', 'yes' );
+				$order->add_order_note(
+					sprintf(
+						/* translators: 1: valor pago, 2: valor do pedido. */
+						__( 'Mercado Pago: pagamento de %1$s menor que o total do pedido (%2$s). O pedido ficou em espera para você conferir.', 'wooflow-mercadopago' ),
+						wp_strip_all_tags( wc_price( $paid / 100 ) ),
+						wp_strip_all_tags( wc_price( $expected / 100 ) )
+					)
+				);
+				WFMP_Logger::log( sprintf( 'Pedido %d: pago a menor (%d de %d centavos).', $order->get_id(), $paid, $expected ), 'warning' );
+			}
+			return;
+		}
+
+		$order->payment_complete( (string) ( $payment['id'] ?? $mp['id'] ?? '' ) );
+		$order->add_order_note( __( 'Mercado Pago: pagamento confirmado.', 'wooflow-mercadopago' ) );
+		WFMP_Pix_Expiry::unschedule( $order->get_id() );
+	}
+
+	/**
+	 * Cria no Woo o reembolso que o Mercado Pago já fez. `refund_payment=false`:
+	 * o dinheiro já voltou. Só o primeiro reembolso repõe o estoque (um
+	 * reembolso parcial não diz quais itens voltaram).
+	 */
+	public static function sync_refunds( WC_Order $order, int $mp_refunded_cents ): void {
+		$already = (int) $order->get_meta( self::META_REFUNDED );
+		if ( $mp_refunded_cents <= $already ) {
+			return;
+		}
+		$diff = $mp_refunded_cents - $already;
+
+		$refund = wc_create_refund(
+			array(
+				'order_id'       => $order->get_id(),
+				'amount'         => $diff / 100,
+				'reason'         => __( 'Reembolso feito no Mercado Pago.', 'wooflow-mercadopago' ),
+				'refund_payment' => false,
+				'restock_items'  => 0 === $already,
+			)
+		);
+		if ( is_wp_error( $refund ) ) {
+			WFMP_Logger::log( sprintf( 'Pedido %d: não consegui registrar o reembolso (%s).', $order->get_id(), $refund->get_error_message() ), 'error' );
+			return;
+		}
+		$order->update_meta_data( self::META_REFUNDED, (string) $mp_refunded_cents );
+	}
+
+	/** Guarda QR e prazo do Pix, que só a consulta devolve completos. @param array<string,mixed> $payment */
+	private static function store_pix( WC_Order $order, array $payment ): void {
+		$method = $payment['payment_method'] ?? array();
+		if ( ! is_array( $method ) || 'pix' !== ( $method['id'] ?? '' ) ) {
+			return;
+		}
+		foreach ( array(
+			'_mercadopago_pix_qr_code'     => 'qr_code',
+			'_mercadopago_pix_qr_base64'   => 'qr_code_base64',
+			'_mercadopago_pix_ticket_url'  => 'ticket_url',
+		) as $meta => $key ) {
+			if ( ! empty( $method[ $key ] ) && '' === (string) $order->get_meta( $meta ) ) {
+				$order->update_meta_data( $meta, (string) $method[ $key ] );
+			}
+		}
+		if ( ! empty( $payment['date_of_expiration'] ) && '' === (string) $order->get_meta( self::META_PIX_EXPIRES ) ) {
+			$ts = strtotime( (string) $payment['date_of_expiration'] );
+			if ( $ts ) {
+				$order->update_meta_data( self::META_PIX_EXPIRES, (string) $ts );
+			}
+		}
+	}
+
+	/** Consulta a API e aplica. Devolve o estado, ou lança `WFMP_Exception` se a API falhar. */
+	public static function refresh( WC_Order $order, string $source ): string {
+		$mp_id = (string) $order->get_meta( self::META_ORDER_ID );
+		if ( '' === $mp_id ) {
+			return 'skipped';
+		}
+		$mp = WFMP_API::account()->get_order( $mp_id );
+		return self::apply( $order, $mp, $source );
+	}
+}

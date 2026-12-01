@@ -3,7 +3,7 @@
  * Plugin Name:       WooFlow Pagamentos para Mercado Pago
  * Plugin URI:        https://davidwilliam.studio/
  * Description:       Cartão, Pix e boleto no WooCommerce pela API de pedidos (Orders) do Mercado Pago. Plugin independente, sem vínculo com o Mercado Pago. Configurável inteiro pelo painel WooFlow.
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            David William da Costa
@@ -13,14 +13,14 @@
  * Domain Path:       /languages
  * Requires Plugins:  woocommerce
  *
- * Em desenvolvimento (Fase 1: esqueleto e contrato com o painel). Os métodos de
- * pagamento aparecem na lista, mas ainda não cobram. Plano: docs/PLANO-wooflow-mercadopago.md
+ * Em desenvolvimento (Fase 2: Pix). Cartão e boleto aparecem na lista, mas ainda
+ * não cobram. Plano: docs/PLANO-wooflow-mercadopago.md
  * do repositório wooflow-admin.
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WFMP_VERSION', '0.1.0' );
+define( 'WFMP_VERSION', '0.2.0' );
 define( 'WFMP_FILE', __FILE__ );
 define( 'WFMP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WFMP_URL', plugin_dir_url( __FILE__ ) );
@@ -63,6 +63,14 @@ function wfmp_init(): void {
 
 	require_once WFMP_PATH . 'includes/class-logger.php';
 	require_once WFMP_PATH . 'includes/class-api.php';
+	require_once WFMP_PATH . 'includes/class-customer.php';
+	require_once WFMP_PATH . 'includes/class-payload.php';
+	require_once WFMP_PATH . 'includes/class-status.php';
+	require_once WFMP_PATH . 'includes/class-pix-expiry.php';
+	require_once WFMP_PATH . 'includes/class-sync.php';
+	require_once WFMP_PATH . 'includes/class-webhook.php';
+	require_once WFMP_PATH . 'includes/class-instructions.php';
+	require_once WFMP_PATH . 'includes/class-admin-order.php';
 	require_once WFMP_PATH . 'includes/class-gateway-base.php';
 	require_once WFMP_PATH . 'includes/class-gateway.php';
 	require_once WFMP_PATH . 'includes/class-gateway-pix.php';
@@ -70,6 +78,10 @@ function wfmp_init(): void {
 	require_once WFMP_PATH . 'includes/class-provider.php';
 
 	WFMP_Provider::register();
+	WFMP_Webhook::register();
+	WFMP_Pix_Expiry::register();
+	WFMP_Instructions::register();
+	WFMP_Admin_Order::register();
 
 	add_filter(
 		'woocommerce_payment_gateways',

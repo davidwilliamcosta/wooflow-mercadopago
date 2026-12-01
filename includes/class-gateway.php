@@ -53,10 +53,15 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 				'type'        => 'text',
 				'description' => __( 'Usada no navegador para gerar o token do cartão. Não é segredo.', 'wooflow-mercadopago' ),
 			),
-			'webhook_secret' => array(
-				'title'       => __( 'Segredo do webhook', 'wooflow-mercadopago' ),
+			'webhook_secret_test' => array(
+				'title'       => __( 'Segredo do webhook (teste)', 'wooflow-mercadopago' ),
 				'type'        => 'password',
-				'description' => __( 'Gerado em Suas integrações → Webhooks. O plugin confere a assinatura de cada notificação com ele.', 'wooflow-mercadopago' ),
+				'description' => __( 'Suas integrações → Webhooks → modo de teste → Assinatura secreta. O plugin confere a assinatura de cada notificação com ele.', 'wooflow-mercadopago' ),
+			),
+			'webhook_secret_prod' => array(
+				'title'       => __( 'Segredo do webhook (produção)', 'wooflow-mercadopago' ),
+				'type'        => 'password',
+				'description' => __( 'Suas integrações → Webhooks → modo de produção → Assinatura secreta. Teste e produção têm segredos diferentes.', 'wooflow-mercadopago' ),
 			),
 			'debug'          => $this->debug_field(),
 		);
@@ -86,10 +91,8 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 	 * @return array<int,array{id:string,label:string,status:string,detail:string}>
 	 */
 	public static function diagnostics(): array {
-		$checks   = array();
-		$settings = get_option( 'woocommerce_dw_mercadopago_settings', array() );
-		$settings = is_array( $settings ) ? $settings : array();
-		$token    = WFMP_API::account_token();
+		$checks = array();
+		$token  = WFMP_API::account_token();
 
 		$checks[] = array(
 			'id'     => 'access_token',
@@ -98,7 +101,7 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 			'detail' => '' !== $token ? __( 'informado.', 'wooflow-mercadopago' ) : __( 'vazio. Cole o access token da sua aplicação.', 'wooflow-mercadopago' ),
 		);
 
-		$public_key = trim( (string) ( $settings['public_key'] ?? '' ) );
+		$public_key = WFMP_API::public_key();
 		$checks[]   = array(
 			'id'     => 'public_key',
 			'label'  => __( 'Chave pública', 'wooflow-mercadopago' ),
@@ -106,12 +109,17 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 			'detail' => '' !== $public_key ? __( 'informada.', 'wooflow-mercadopago' ) : __( 'vazia. O cartão precisa dela no navegador.', 'wooflow-mercadopago' ),
 		);
 
-		$secret   = trim( (string) ( $settings['webhook_secret'] ?? '' ) );
+		$secret   = WFMP_API::webhook_secret();
+		$mode     = 'production' === WFMP_API::environment() ? __( 'produção', 'wooflow-mercadopago' ) : __( 'teste', 'wooflow-mercadopago' );
 		$checks[] = array(
 			'id'     => 'webhook_secret',
 			'label'  => __( 'Segredo do webhook', 'wooflow-mercadopago' ),
 			'status' => '' !== $secret ? 'ok' : 'warn',
-			'detail' => '' !== $secret ? __( 'informado.', 'wooflow-mercadopago' ) : __( 'vazio. Sem ele o plugin não confirma pagamentos pelo webhook.', 'wooflow-mercadopago' ),
+			'detail' => '' !== $secret
+				/* translators: %s: ambiente (teste ou produção). */
+				? sprintf( __( 'informado para o ambiente de %s.', 'wooflow-mercadopago' ), $mode )
+				/* translators: %s: ambiente (teste ou produção). */
+				: sprintf( __( 'vazio para o ambiente de %s. Sem ele o plugin não confirma pagamentos pelo webhook.', 'wooflow-mercadopago' ), $mode ),
 		);
 
 		$checks[] = array(

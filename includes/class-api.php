@@ -13,7 +13,8 @@ class WFMP_Exception extends Exception {
 		string $message,
 		private bool $safe_for_customer = false,
 		private bool $declined = false,
-		private int $http_status = 0
+		private int $http_status = 0,
+		private array $data = array()
 	) {
 		parent::__construct( $message );
 	}
@@ -28,6 +29,11 @@ class WFMP_Exception extends Exception {
 
 	public function http_status(): int {
 		return $this->http_status;
+	}
+
+	/** Pedido completo que a Orders devolve junto com a recusa (HTTP 402), ou vazio. @return array<string,mixed> */
+	public function data(): array {
+		return $this->data;
 	}
 }
 
@@ -65,15 +71,32 @@ class WFMP_API {
 		return new self( self::account_token() );
 	}
 
+	/** Access token salvo no cartão (vale para os três métodos). */
 	public static function account_token(): string {
+		return self::setting( 'access_token' );
+	}
+
+	/** Chave pública salva no cartão. */
+	public static function public_key(): string {
+		return self::setting( 'public_key' );
+	}
+
+	/**
+	 * Segredo do webhook do ambiente escolhido: o Mercado Pago gera um segredo
+	 * para o modo de teste e outro para produção, e cada notificação vem
+	 * assinada com o do seu modo.
+	 */
+	public static function webhook_secret(): string {
+		return self::setting( 'production' === self::environment() ? 'webhook_secret_prod' : 'webhook_secret_test' );
+	}
+
+	private static function setting( string $key ): string {
 		$settings = get_option( 'woocommerce_dw_mercadopago_settings', array() );
-		return is_array( $settings ) ? trim( (string) ( $settings['access_token'] ?? '' ) ) : '';
+		return is_array( $settings ) ? trim( (string) ( $settings[ $key ] ?? '' ) ) : '';
 	}
 
 	public static function environment(): string {
-		$settings    = get_option( 'woocommerce_dw_mercadopago_settings', array() );
-		$environment = is_array( $settings ) ? (string) ( $settings['environment'] ?? 'sandbox' ) : 'sandbox';
-		return 'production' === $environment ? 'production' : 'sandbox';
+		return 'production' === self::setting( 'environment' ) ? 'production' : 'sandbox';
 	}
 
 	/** Valor em centavos: a Orders recebe string decimal, mas o cálculo interno é em inteiro. */
@@ -84,6 +107,19 @@ class WFMP_API {
 	/** Valor decimal em string, como a Orders pede (`"100.50"`). */
 	public static function format_amount( int $cents ): string {
 		return number_format( $cents / 100, 2, '.', '' );
+	}
+
+	/** Minutos → duração ISO-8601 que a Orders aceita (`PT30M`, `PT1H30M`, `P1DT2H`, `P30D`). */
+	public static function iso_duration( int $minutes ): string {
+		$minutes = max( 1, $minutes );
+		$days    = intdiv( $minutes, 1440 );
+		$hours   = intdiv( $minutes % 1440, 60 );
+		$mins    = $minutes % 60;
+		$out     = 'P' . ( $days ? $days . 'D' : '' );
+		if ( $hours || $mins ) {
+			$out .= 'T' . ( $hours ? $hours . 'H' : '' ) . ( $mins ? $mins . 'M' : '' );
+		}
+		return $out;
 	}
 
 	/**
@@ -120,6 +156,11 @@ class WFMP_API {
 	 */
 	public function refund_order( string $order_id, array $body, string $idempotency_key ): array {
 		return $this->request( 'POST', '/v1/orders/' . self::path_id( $order_id ) . '/refund', $body, $idempotency_key );
+	}
+
+	/** Cancela um pedido ainda pendente (Pix/boleto não pago). Resposta: o pedido, `canceled`. @return array<string,mixed> */
+	public function cancel_order( string $order_id, string $idempotency_key ): array {
+		return $this->request( 'POST', '/v1/orders/' . self::path_id( $order_id ) . '/cancel', array(), $idempotency_key );
 	}
 
 	/** Dono da credencial (diagnóstico). @return array<string,mixed> */
@@ -160,7 +201,8 @@ class WFMP_API {
 			'headers' => $headers,
 		);
 		if ( null !== $body ) {
-			$args['body'] = (string) wp_json_encode( $body );
+			// Corpo vazio é `{}`: um array PHP vazio viraria `[]`, que a Orders não aceita.
+			$args['body'] = array() === $body ? '{}' : (string) wp_json_encode( $body );
 		}
 
 		$url      = self::BASE_URL . $path;
@@ -220,6 +262,7 @@ class WFMP_API {
 			? sprintf( __( 'O Mercado Pago recusou a operação: %s', 'wooflow-mercadopago' ), $detail )
 			: __( 'O Mercado Pago recusou a operação.', 'wooflow-mercadopago' );
 
-		return new WFMP_Exception( $message, false, 402 === $status, $status );
+		$data = isset( $decoded['data'] ) && is_array( $decoded['data'] ) ? $decoded['data'] : array();
+		return new WFMP_Exception( $message, false, 402 === $status, $status, $data );
 	}
 }

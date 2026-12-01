@@ -79,7 +79,8 @@ class WFMP_Provider {
 							self::field( 'dw_mercadopago', 'environment' ),
 							self::field( 'dw_mercadopago', 'access_token' ),
 							self::field( 'dw_mercadopago', 'public_key' ),
-							self::field( 'dw_mercadopago', 'webhook_secret' ),
+							self::field( 'dw_mercadopago', 'webhook_secret_test' ),
+							self::field( 'dw_mercadopago', 'webhook_secret_prod' ),
 						),
 					),
 					array(
