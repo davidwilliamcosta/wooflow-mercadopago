@@ -27,6 +27,7 @@ class WFMP_Instructions {
 	private static function waiting( WC_Order $order ): bool {
 		return 'dw_mercadopago_pix' === $order->get_payment_method()
 			&& $order->has_status( array( 'on-hold', 'pending' ) )
+			&& 'yes' !== (string) $order->get_meta( WFMP_Sync::META_PAID_AFTER_CANCEL )
 			&& '' !== (string) $order->get_meta( '_mercadopago_pix_qr_code' );
 	}
 
@@ -34,6 +35,7 @@ class WFMP_Instructions {
 	private static function waiting_boleto( WC_Order $order ): bool {
 		return 'dw_mercadopago_boleto' === $order->get_payment_method()
 			&& $order->has_status( array( 'on-hold', 'pending' ) )
+			&& 'yes' !== (string) $order->get_meta( WFMP_Sync::META_PAID_AFTER_CANCEL )
 			&& '' !== (string) $order->get_meta( WFMP_Sync::META_BOLETO_URL );
 	}
 

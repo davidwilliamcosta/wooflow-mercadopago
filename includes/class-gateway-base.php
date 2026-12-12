@@ -125,7 +125,7 @@ abstract class WFMP_Gateway_Base extends WC_Payment_Gateway {
 			}
 
 			$already = (int) $order->get_meta( WFMP_Sync::META_REFUNDED );
-			if ( ! $order->is_paid() && ! $order->has_status( array( 'refunded' ) ) ) {
+			if ( ! $order->is_paid() && ! $order->has_status( array( 'refunded' ) ) && 'yes' !== (string) $order->get_meta( WFMP_Sync::META_PAID_AFTER_CANCEL ) ) {
 				return new WP_Error( 'wfmp_refund', __( 'O pagamento deste pedido ainda não foi confirmado.', 'wooflow-mercadopago' ) );
 			}
 

@@ -37,6 +37,11 @@ class WFMP_Admin_Order {
 		if ( ! $order instanceof WC_Order ) {
 			return;
 		}
+		if ( 'yes' === (string) $order->get_meta( WFMP_Sync::META_PAID_AFTER_CANCEL ) && $order->has_status( 'on-hold' ) ) {
+			echo '<div class="notice notice-warning inline" style="margin:0 0 10px;padding:8px 10px"><p style="margin:0">'
+				. esc_html__( 'Pagamento aprovado para um pedido que estava cancelado. Confira o estoque e decida entre liberar o pedido ou reembolsar o comprador.', 'wooflow-mercadopago' )
+				. '</p></div>';
+		}
 		$rows = array(
 			__( 'Pedido MP', 'wooflow-mercadopago' )    => (string) $order->get_meta( WFMP_Sync::META_ORDER_ID ),
 			__( 'Pagamento', 'wooflow-mercadopago' )    => (string) $order->get_meta( WFMP_Sync::META_PAYMENT_ID ),

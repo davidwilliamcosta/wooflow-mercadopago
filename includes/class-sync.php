@@ -19,11 +19,19 @@ class WFMP_Sync {
 	public const META_CHARGEBACK  = '_mercadopago_chargeback';
 	public const META_PIX_EXPIRES = '_mercadopago_pix_expires';
 	public const META_BOLETO_URL  = '_mercadopago_boleto_url';
-	public const META_BOLETO_LINE = '_mercadopago_boleto_line';
-	public const META_BOLETO_DUE  = '_mercadopago_boleto_due';
+	public const META_BOLETO_LINE        = '_mercadopago_boleto_line';
+	public const META_BOLETO_DUE         = '_mercadopago_boleto_due';
+	public const META_PAID_AFTER_CANCEL  = '_mercadopago_paid_after_cancel';
 
 	/** @var array<int,bool> Trava em memória para os testes puros (sem WordPress/MySQL). */
 	private static array $memory_locks = array();
+
+	/** @var array<int,bool> Pedidos que o próprio `apply()` está atualizando (evita reentrada no gancho de cancelamento). */
+	private static array $syncing = array();
+
+	public static function register(): void {
+		add_action( 'woocommerce_order_status_cancelled', array( self::class, 'on_order_cancelled' ), 10, 2 );
+	}
 
 	public static function is_ours( WC_Order $order ): bool {
 		return 0 === strpos( (string) $order->get_payment_method(), 'dw_mercadopago' );
@@ -121,7 +129,7 @@ class WFMP_Sync {
 		if ( '' === $mp_id || '' === $stored || 0 === strcasecmp( $stored, $mp_id ) ) {
 			return;
 		}
-		foreach ( array( self::META_ORDER_ID, self::META_PAYMENT_ID, self::META_STATUS, '_mercadopago_3ds_url' ) as $meta ) {
+		foreach ( array( self::META_ORDER_ID, self::META_PAYMENT_ID, self::META_STATUS, self::META_PAID_AFTER_CANCEL, '_mercadopago_3ds_url' ) as $meta ) {
 			$order->delete_meta_data( $meta );
 		}
 	}
@@ -143,6 +151,7 @@ class WFMP_Sync {
 			return 'locked';
 		}
 
+		self::$syncing[ $order_id ] = true;
 		try {
 			if ( function_exists( 'wc_get_order' ) ) {
 				$fresh = wc_get_order( $order_id );
@@ -152,6 +161,7 @@ class WFMP_Sync {
 			}
 			return self::apply_locked( $order, $mp, $source );
 		} finally {
+			unset( self::$syncing[ $order_id ] );
 			self::release_lock( $order_id, $lock );
 		}
 	}
@@ -242,8 +252,33 @@ class WFMP_Sync {
 		if ( $order->is_paid() ) {
 			return;
 		}
+		if ( 'yes' === (string) $order->get_meta( self::META_PAID_AFTER_CANCEL ) ) {
+			return;
+		}
 		$expected = WFMP_API::to_cents( $order->get_total() );
 		$paid     = WFMP_Status::paid_cents( $mp );
+
+		if ( $order->has_status( 'cancelled' ) ) {
+			$tx_id = (string) ( $payment['id'] ?? $mp['id'] ?? '' );
+			if ( '' !== $tx_id ) {
+				$order->set_transaction_id( $tx_id );
+			}
+			$shown_cents = $paid > 0 ? $paid : $expected;
+			$order->update_meta_data( self::META_PAID_AFTER_CANCEL, 'yes' );
+			$order->delete_meta_data( '_mercadopago_3ds_url' );
+			$order->update_status( 'on-hold' );
+			$order->add_order_note(
+				sprintf(
+					/* translators: %s: valor pago. */
+					__( 'Mercado Pago: pagamento de %s aprovado para um pedido que estava cancelado. O pedido ficou em espera: confira o estoque e decida entre liberar o pedido ou reembolsar o comprador.', 'wooflow-mercadopago' ),
+					wp_strip_all_tags( wc_price( $shown_cents / 100 ) )
+				)
+			);
+			WFMP_Logger::log( sprintf( 'Pedido %d: pagamento de %d centavos aprovado após cancelamento; colocado em espera.', $order->get_id(), $shown_cents ), 'warning' );
+			WFMP_Pix_Expiry::unschedule( $order->get_id() );
+			return;
+		}
+
 		if ( $paid < $expected ) {
 			// Pago a menor: não libera o pedido. O lojista decide (cobrar a diferença ou devolver).
 			if ( ! $order->has_status( 'on-hold' ) ) {
@@ -380,5 +415,48 @@ class WFMP_Sync {
 		}
 		$mp = WFMP_API::account()->get_order( $mp_id );
 		return self::apply( $order, $mp, $source );
+	}
+
+	/**
+	 * Ao cancelar um pedido deste plugin no WooCommerce, cancela também a
+	 * cobrança ainda pendente na Orders (Pix ou boleto) para evitar pagamento
+	 * depois do cancelamento. Falha na API não bloqueia o cancelamento.
+	 *
+	 * @param int           $order_id
+	 * @param WC_Order|null $order
+	 */
+	public static function on_order_cancelled( $order_id, $order = null ): void {
+		$id = (int) $order_id;
+		if ( ! empty( self::$syncing[ $id ] ) ) {
+			return;
+		}
+		if ( ! $order instanceof WC_Order ) {
+			$order = function_exists( 'wc_get_order' ) ? wc_get_order( $id ) : null;
+		}
+		if ( ! $order instanceof WC_Order || ! self::is_ours( $order ) ) {
+			return;
+		}
+
+		$mp_id = (string) $order->get_meta( self::META_ORDER_ID );
+		if ( '' === $mp_id ) {
+			WFMP_Pix_Expiry::unschedule( $order->get_id() );
+			return;
+		}
+
+		try {
+			$mp = WFMP_API::account()->get_order( $mp_id );
+			if ( 'pending' === WFMP_Status::state( $mp ) ) {
+				$cancelled = WFMP_API::account()->cancel_order( $mp_id, WFMP_API::idempotency_key( $order->get_id(), 'cancel' ) );
+				$order->update_meta_data( self::META_STATUS, WFMP_Status::fingerprint( $cancelled ) );
+				$order->add_order_note( __( 'Mercado Pago: cobrança pendente cancelada.', 'wooflow-mercadopago' ) );
+				$order->save();
+				WFMP_Logger::log( sprintf( 'Pedido %d: cobrança %s cancelada no Mercado Pago após cancelamento no WooCommerce.', $order->get_id(), $mp_id ) );
+			}
+		} catch ( WFMP_Exception $e ) {
+			WFMP_Logger::log( sprintf( 'Pedido %d: não foi possível cancelar a cobrança %s no Mercado Pago: %s', $order->get_id(), $mp_id, $e->getMessage() ), 'warning' );
+			$order->add_order_note( __( 'Mercado Pago: não foi possível cancelar a cobrança pendente automaticamente.', 'wooflow-mercadopago' ) );
+		} finally {
+			WFMP_Pix_Expiry::unschedule( $order->get_id() );
+		}
 	}
 }

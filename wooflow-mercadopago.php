@@ -166,6 +166,7 @@ function wfmp_init(): void {
 	require_once WFMP_PATH . 'includes/class-provider.php';
 
 	WFMP_Provider::register();
+	WFMP_Sync::register();
 	WFMP_Webhook::register();
 	WFMP_Pix_Expiry::register();
 	WFMP_Reconcile::register();
