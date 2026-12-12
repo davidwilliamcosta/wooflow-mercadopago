@@ -4,7 +4,7 @@ Tags: mercado pago, pix, boleto, credit card, woocommerce
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.1
+Stable tag: 0.5.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,10 @@ No. Use the classic checkout or the WooFlow Checkout.
 Yes, the gateway ids and order meta are different. Keep only one of them enabled at checkout to avoid duplicated options.
 
 == Changelog ==
+
+= 0.5.2 =
+* Payments approved for an already cancelled WooCommerce order are now placed on hold with a warning note and admin order notice instead of releasing automatically.
+* Cancelling a WooCommerce order now also cancels its pending Pix or boleto charge on the Mercado Pago Orders API.
 
 = 0.5.1 =
 * Support for Brazilian alphanumeric CNPJ in customer validation, card checkout form and log redaction.
