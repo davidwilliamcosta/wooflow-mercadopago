@@ -68,6 +68,21 @@ class WFMP_Status {
 		return $sum;
 	}
 
+	/** Id do último reembolso processado em `transactions.refunds[]`, ou vazio. @param array<string,mixed> $mp */
+	public static function latest_refund_id( array $mp ): string {
+		$refunds = $mp['transactions']['refunds'] ?? null;
+		if ( ! is_array( $refunds ) ) {
+			return '';
+		}
+		$id = '';
+		foreach ( $refunds as $refund ) {
+			if ( is_array( $refund ) && 'processed' === strtolower( (string) ( $refund['status'] ?? '' ) ) && ! empty( $refund['id'] ) ) {
+				$id = trim( (string) $refund['id'] );
+			}
+		}
+		return $id;
+	}
+
 	/** Valor pago (bruto, antes de reembolso), em centavos. @param array<string,mixed> $mp */
 	public static function paid_cents( array $mp ): int {
 		if ( isset( $mp['total_paid_amount'] ) ) {

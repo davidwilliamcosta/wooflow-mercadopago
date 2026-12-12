@@ -135,6 +135,7 @@ abstract class WFMP_Gateway_Base extends WC_Payment_Gateway {
 			$order->update_meta_data( WFMP_Sync::META_REFUNDED, (string) ( $already + $cents ) );
 			$order->save();
 
+			$mp = array();
 			try {
 				$mp = WFMP_API::account()->refund_order( $mp_id, WFMP_Payload::refund( $payment, $cents ), $key );
 				if ( WFMP_Status::refunded_cents( $mp ) < $already + $cents ) {
@@ -147,7 +148,8 @@ abstract class WFMP_Gateway_Base extends WC_Payment_Gateway {
 				$done      = false;
 				if ( $ambiguous ) {
 					try {
-						$done = WFMP_Status::refunded_cents( WFMP_API::account()->get_order( $mp_id ) ) >= $already + $cents;
+						$mp   = WFMP_API::account()->get_order( $mp_id );
+						$done = WFMP_Status::refunded_cents( $mp ) >= $already + $cents;
 					} catch ( WFMP_Exception $ignored ) {
 						$done = false;
 					}
@@ -168,14 +170,23 @@ abstract class WFMP_Gateway_Base extends WC_Payment_Gateway {
 				WFMP_Logger::log( sprintf( 'Pedido %d: o Mercado Pago respondeu %d, mas o reembolso consta como concluído.', $order_id, $status ), 'warning' );
 			}
 
-			$order = wc_get_order( $order_id );
+			$refund_id = WFMP_Status::latest_refund_id( $mp );
+			$order     = wc_get_order( $id );
 			if ( $order instanceof WC_Order ) {
+				$formatted = wp_strip_all_tags( wc_price( $cents / 100 ) );
 				$order->add_order_note(
-					sprintf(
-						/* translators: %s: valor reembolsado. */
-						__( 'Mercado Pago: reembolso de %s feito.', 'wooflow-mercadopago' ),
-						wp_strip_all_tags( wc_price( $cents / 100 ) )
-					)
+					'' !== $refund_id
+						? sprintf(
+							/* translators: 1: id do reembolso no Mercado Pago, 2: valor reembolsado. */
+							__( 'Mercado Pago: reembolso %1$s de %2$s confirmado.', 'wooflow-mercadopago' ),
+							$refund_id,
+							$formatted
+						)
+						: sprintf(
+							/* translators: %s: valor reembolsado. */
+							__( 'Mercado Pago: reembolso de %s feito.', 'wooflow-mercadopago' ),
+							$formatted
+						)
 				);
 			}
 			return true;

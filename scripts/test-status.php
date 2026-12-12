@@ -35,8 +35,10 @@ $refunds = array( 'transactions' => array( 'refunds' => array(
 	array( 'id' => 'REF3', 'amount' => '9.00', 'status' => 'failed' ),
 ) ) );
 check( 'soma só os processados', WFMP_Status::refunded_cents( $refunds ), 750 );
+check( 'último id de reembolso processado ignora failed', WFMP_Status::latest_refund_id( $refunds ), 'REF2' );
 $fallback = array( 'transactions' => array( 'payments' => array( array( 'refunded_amount' => '5.00' ) ) ) );
 check( 'sem lista usa refunded_amount', WFMP_Status::refunded_cents( $fallback ), 500 );
+check( 'sem lista devolve id vazio', WFMP_Status::latest_refund_id( $fallback ), '' );
 check( 'sem nada', WFMP_Status::refunded_cents( array() ), 0 );
 
 echo "valor pago\n";

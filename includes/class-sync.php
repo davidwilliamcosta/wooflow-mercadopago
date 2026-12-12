@@ -226,7 +226,7 @@ class WFMP_Sync {
 		}
 
 		if ( in_array( $state, array( 'paid', 'refunded' ), true ) ) {
-			self::sync_refunds( $order, WFMP_Status::refunded_cents( $mp ) );
+			self::sync_refunds( $order, WFMP_Status::refunded_cents( $mp ), WFMP_Status::latest_refund_id( $mp ) );
 		}
 
 		if ( $changed ) {
@@ -288,7 +288,7 @@ class WFMP_Sync {
 	 * o dinheiro já voltou. Só o primeiro reembolso repõe o estoque (um
 	 * reembolso parcial não diz quais itens voltaram).
 	 */
-	public static function sync_refunds( WC_Order $order, int $mp_refunded_cents ): void {
+	public static function sync_refunds( WC_Order $order, int $mp_refunded_cents, string $refund_id = '' ): void {
 		$already = (int) $order->get_meta( self::META_REFUNDED );
 		if ( $mp_refunded_cents <= $already ) {
 			return;
@@ -309,6 +309,21 @@ class WFMP_Sync {
 			return;
 		}
 		$order->update_meta_data( self::META_REFUNDED, (string) $mp_refunded_cents );
+		$formatted = wp_strip_all_tags( wc_price( $diff / 100 ) );
+		$order->add_order_note(
+			'' !== $refund_id
+				? sprintf(
+					/* translators: 1: id do reembolso no Mercado Pago, 2: valor reembolsado. */
+					__( 'Mercado Pago: reembolso %1$s de %2$s confirmado.', 'wooflow-mercadopago' ),
+					$refund_id,
+					$formatted
+				)
+				: sprintf(
+					/* translators: %s: valor reembolsado. */
+					__( 'Mercado Pago: reembolso de %s feito.', 'wooflow-mercadopago' ),
+					$formatted
+				)
+		);
 		$order->save();
 	}
 

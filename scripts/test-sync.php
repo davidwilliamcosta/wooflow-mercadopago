@@ -151,6 +151,20 @@ WFMP_Sync::apply( $stale_paid, $mp_refunded, 'reconcile' );
 check( 'um único wc_create_refund criado', count( $GLOBALS['wfmp_refunds'] ), 1 );
 check( 'valor reembolsado correto', (float) ( $GLOBALS['wfmp_refunds'][0]['amount'] ?? 0 ), 30.0 );
 check( 'meta refunded salva', $GLOBALS['wfmp_orders'][101]->get_meta( WFMP_Sync::META_REFUNDED ), '3000' );
+check( 'nota de reembolso inclui id REF101', end( $GLOBALS['wfmp_orders'][101]->notes ), 'Mercado Pago: reembolso REF101 de R$ 30,00 confirmado.' );
+
+$mp_refund_noid = array(
+	'id'                 => 'ORD101',
+	'external_reference' => '101',
+	'status'             => 'refunded',
+	'status_detail'      => 'refunded',
+	'total_paid_amount'  => '100.00',
+	'transactions'       => array(
+		'payments' => array( array( 'id' => 'PAY101', 'paid_amount' => '100.00', 'refunded_amount' => '100.00' ) ),
+	),
+);
+WFMP_Sync::apply( clone $GLOBALS['wfmp_orders'][101], $mp_refund_noid, 'webhook' );
+check( 'nota de reembolso sem id mantém texto padrão', end( $GLOBALS['wfmp_orders'][101]->notes ), 'Mercado Pago: reembolso de R$ 70,00 feito.' );
 
 echo "trava via GET_LOCK e fallback add_option\n";
 $wpdb = new class() {
