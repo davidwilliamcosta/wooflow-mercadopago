@@ -4,7 +4,7 @@ Tags: mercado pago, pix, boleto, credit card, woocommerce
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.0
+Stable tag: 0.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,12 @@ No. Use the classic checkout or the WooFlow Checkout.
 Yes, the gateway ids and order meta are different. Keep only one of them enabled at checkout to avoid duplicated options.
 
 == Changelog ==
+
+= 0.5.1 =
+* Support for Brazilian alphanumeric CNPJ in customer validation, card checkout form and log redaction.
+* Per-order lock around payment and refund synchronization to prevent duplicate confirmations and duplicate refunds.
+* Refund order notes now include the Mercado Pago refund ID when available.
+* Hardened logger against incompatible or failing third-party WooCommerce loggers.
 
 = 0.5.0 =
 * Distribution and updates through Freemius. Cleanup on uninstall now runs through the Freemius after_uninstall hook.
