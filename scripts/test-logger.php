@@ -27,4 +27,63 @@ check( 'e-mail', $r( 'fulano@example.com' ), '[redacted_email]' );
 check( 'cartão', $r( 'pan 5480 8328 0103 3311 fim' ), 'pan [redacted_pan] fim' );
 check( 'texto neutro intacto', $r( 'POST /v1/orders -> 201' ), 'POST /v1/orders -> 201' );
 
+echo "WFMP_Logger::log resistente\n";
+interface WC_Logger_Interface {
+	public function log( $level, $message, $context = array() );
+}
+
+$GLOBALS['wfmp_fake_logger'] = null;
+function wc_get_logger() {
+	if ( is_callable( $GLOBALS['wfmp_fake_logger'] ) ) {
+		return ( $GLOBALS['wfmp_fake_logger'] )();
+	}
+	return $GLOBALS['wfmp_fake_logger'];
+}
+
+$recorded = array();
+$GLOBALS['wfmp_fake_logger'] = new class( $recorded ) implements WC_Logger_Interface {
+	public function __construct( private array &$recorded ) {}
+	public function log( $level, $message, $context = array() ): void {
+		$this->recorded[] = array( $level, $message, $context );
+	}
+};
+WFMP_Logger::reset();
+WFMP_Logger::log( 'falha com cpf 12345678909', 'error' );
+check( 'logger válido recebe mensagem redigida', $recorded[0][1] ?? null, 'falha com cpf [redacted_cpf]' );
+check( 'logger válido recebe source', $recorded[0][2]['source'] ?? null, 'wooflow-mercadopago' );
+
+$GLOBALS['wfmp_fake_logger'] = new class() {
+	public bool $called = false;
+	public function log( $level, $message, $context = array() ): void { $this->called = true; }
+};
+WFMP_Logger::reset();
+WFMP_Logger::log( 'erro qualquer', 'error' );
+check( 'logger sem WC_Logger_Interface é ignorado', $GLOBALS['wfmp_fake_logger']->called, false );
+
+$GLOBALS['wfmp_fake_logger'] = new class() implements WC_Logger_Interface {
+	public function log( $level, $message, $context = array() ): void {
+		throw new \RuntimeException( 'disco cheio' );
+	}
+};
+WFMP_Logger::reset();
+$crashed = false;
+try {
+	WFMP_Logger::log( 'erro que explode no logger', 'error' );
+} catch ( \Throwable $e ) {
+	$crashed = true;
+}
+check( 'exceção no logger não derruba a execução', $crashed, false );
+
+$GLOBALS['wfmp_fake_logger'] = static function (): void {
+	throw new \Error( 'wc_get_logger quebrado' );
+};
+WFMP_Logger::reset();
+$crashed = false;
+try {
+	WFMP_Logger::log( 'erro no wc_get_logger', 'error' );
+} catch ( \Throwable $e ) {
+	$crashed = true;
+}
+check( 'erro no wc_get_logger não derruba a execução', $crashed, false );
+
 finish();

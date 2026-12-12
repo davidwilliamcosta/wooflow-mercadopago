@@ -10,19 +10,32 @@ defined( 'ABSPATH' ) || exit;
  */
 class WFMP_Logger {
 
-	private static ?WC_Logger $logger = null;
+	/** @var WC_Logger_Interface|null */
+	private static $logger = null;
 
 	public static function log( string $message, string $level = 'info' ): void {
 		if ( ! self::should_log( $level ) ) {
 			return;
 		}
-		if ( ! self::$logger && function_exists( 'wc_get_logger' ) ) {
-			self::$logger = wc_get_logger();
+		try {
+			if ( ! self::$logger && function_exists( 'wc_get_logger' ) ) {
+				$candidate = wc_get_logger();
+				if ( interface_exists( 'WC_Logger_Interface' ) && $candidate instanceof WC_Logger_Interface ) {
+					self::$logger = $candidate;
+				}
+			}
+			if ( ! self::$logger ) {
+				return;
+			}
+			self::$logger->log( $level, self::redact( $message ), array( 'source' => 'wooflow-mercadopago' ) );
+		} catch ( \Throwable $e ) {
+			// Outro plugin que troca o sistema de log do WooCommerce nunca pode derrubar checkout ou webhook.
 		}
-		if ( ! self::$logger ) {
-			return;
-		}
-		self::$logger->log( $level, self::redact( $message ), array( 'source' => 'wooflow-mercadopago' ) );
+	}
+
+	/** Limpa a referência em cache (útil nos testes puros). */
+	public static function reset(): void {
+		self::$logger = null;
 	}
 
 	private static function should_log( string $level ): bool {
