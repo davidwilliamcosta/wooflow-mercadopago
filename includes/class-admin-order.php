@@ -81,8 +81,12 @@ class WFMP_Admin_Order {
 		}
 
 		try {
-			WFMP_Sync::refresh( $order, 'manual' );
-			$order->add_order_note( __( 'Mercado Pago: consulta manual feita.', 'wooflow-mercadopago' ), false, true );
+			$state = WFMP_Sync::refresh( $order, 'manual' );
+			if ( 'locked' === $state ) {
+				$order->add_order_note( __( 'Mercado Pago: o pedido está sendo atualizado agora. Tente consultar de novo em instantes.', 'wooflow-mercadopago' ), false, true );
+			} else {
+				$order->add_order_note( __( 'Mercado Pago: consulta manual feita.', 'wooflow-mercadopago' ), false, true );
+			}
 		} catch ( WFMP_Exception $e ) {
 			$order->add_order_note( sprintf( /* translators: %s: erro. */ __( 'Mercado Pago: a consulta falhou: %s', 'wooflow-mercadopago' ), $e->getMessage() ), false, true );
 		}

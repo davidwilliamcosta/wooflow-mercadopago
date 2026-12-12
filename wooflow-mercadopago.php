@@ -84,8 +84,8 @@ function wfmp_uninstall_cleanup(): void {
 	delete_option( 'woocommerce_dw_mercadopago_pix_settings' );
 	delete_option( 'woocommerce_dw_mercadopago_boleto_settings' );
 
-	// Freios da consulta de pagamento pela página de obrigado.
-	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_wfmp_' ) . '%', $wpdb->esc_like( '_transient_timeout_wfmp_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	// Freios da consulta de pagamento pela página de obrigado e travas de sincronização.
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_wfmp_' ) . '%', $wpdb->esc_like( '_transient_timeout_wfmp_' ) . '%', $wpdb->esc_like( '_wfmp_lock_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 
 	$meta_like = $wpdb->esc_like( '_mercadopago_' ) . '%';
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE meta_key LIKE %s", $meta_like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery

@@ -182,6 +182,7 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 		$order->update_meta_data( WFMP_Sync::META_METHOD, 'card' );
 		$order->update_meta_data( '_mercadopago_card_brand', $in['method_id'] );
 		$order->update_meta_data( '_mercadopago_installments', (string) $installments );
+		$order->save();
 		return $this->conclude( $order, $mp, $attempt );
 	}
 

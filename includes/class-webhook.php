@@ -96,7 +96,10 @@ class WFMP_Webhook {
 			self::respond( 200, 'order not found' );
 		}
 
-		WFMP_Sync::apply( $order, $mp, 'webhook' );
+		$state = WFMP_Sync::apply( $order, $mp, 'webhook' );
+		if ( 'locked' === $state ) {
+			self::respond( 500, 'order busy' );
+		}
 		self::respond( 200, 'ok' );
 	}
 

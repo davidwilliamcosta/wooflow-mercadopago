@@ -131,6 +131,7 @@ class WFMP_Gateway_Boleto extends WFMP_Gateway_Base {
 
 		WFMP_Sync::adopt( $order, $mp );
 		$order->update_meta_data( WFMP_Sync::META_METHOD, 'boleto' );
+		$order->save();
 		WFMP_Sync::apply( $order, $mp, 'checkout' );
 
 		$order = wc_get_order( $order->get_id() );

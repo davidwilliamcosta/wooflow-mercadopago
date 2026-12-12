@@ -88,6 +88,9 @@ class WFMP_Reconcile {
 				WFMP_Logger::log( sprintf( 'Reconciliação parada no pedido %d: %s', $order->get_id(), $e->getMessage() ), 'warning' );
 				return;
 			}
+			if ( 'locked' === $state ) {
+				continue;
+			}
 			++$done;
 			$fresh = wc_get_order( $order->get_id() );
 			if ( $fresh instanceof WC_Order ) {

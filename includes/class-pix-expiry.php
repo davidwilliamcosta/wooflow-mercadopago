@@ -40,6 +40,10 @@ class WFMP_Pix_Expiry {
 
 		try {
 			$state = WFMP_Sync::refresh( $order, 'cron' );
+			if ( 'locked' === $state ) {
+				wp_schedule_single_event( time() + self::RETRY, self::HOOK, array( (int) $order_id ) );
+				return;
+			}
 			if ( 'pending' !== $state ) {
 				return; // Pago, cancelado ou expirado pela API: o sync já cuidou.
 			}

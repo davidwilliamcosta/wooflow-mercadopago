@@ -22,8 +22,90 @@ class WFMP_Sync {
 	public const META_BOLETO_LINE = '_mercadopago_boleto_line';
 	public const META_BOLETO_DUE  = '_mercadopago_boleto_due';
 
+	/** @var array<int,bool> Trava em memória para os testes puros (sem WordPress/MySQL). */
+	private static array $memory_locks = array();
+
 	public static function is_ours( WC_Order $order ): bool {
 		return 0 === strpos( (string) $order->get_payment_method(), 'dw_mercadopago' );
+	}
+
+	/**
+	 * Trava por pedido: usa `GET_LOCK` do MySQL e cai para `add_option` atômico
+	 * (com prazo de 30 s) se o banco não suportar `GET_LOCK`.
+	 *
+	 * @return string|null Token da trava, ou null se o pedido seguiu ocupado.
+	 */
+	public static function acquire_lock( int $order_id, int $timeout = 5 ): ?string {
+		global $wpdb;
+
+		$key = 'wfmp_sync_' . $order_id;
+		if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) && method_exists( $wpdb, 'prepare' ) ) {
+			$got = $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, %d)', $key, $timeout ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			if ( '1' === (string) $got ) {
+				return 'mysql';
+			}
+			if ( '0' === (string) $got ) {
+				return null;
+			}
+		}
+
+		if ( function_exists( 'add_option' ) ) {
+			$option   = '_wfmp_lock_' . $order_id;
+			$deadline = microtime( true ) + max( 0, $timeout );
+			do {
+				$now   = time();
+				$token = ( $now + 30 ) . ':' . uniqid( '', true );
+				if ( add_option( $option, $token, '', 'no' ) ) {
+					return 'option:' . $token;
+				}
+				if ( function_exists( 'wp_cache_delete' ) ) {
+					wp_cache_delete( $option, 'options' );
+				}
+				$current = (string) get_option( $option, '' );
+				$expires = '' !== $current ? (int) strtok( $current, ':' ) : 0;
+				if ( $expires > 0 && $expires < $now && function_exists( 'delete_option' ) ) {
+					delete_option( $option );
+					continue;
+				}
+				if ( microtime( true ) >= $deadline ) {
+					return null;
+				}
+				usleep( 100000 );
+			} while ( true );
+		}
+
+		if ( ! empty( self::$memory_locks[ $order_id ] ) ) {
+			return null;
+		}
+		self::$memory_locks[ $order_id ] = true;
+		return 'memory';
+	}
+
+	public static function release_lock( int $order_id, string $lock ): void {
+		global $wpdb;
+
+		if ( 'mysql' === $lock ) {
+			if ( isset( $wpdb ) && is_object( $wpdb ) && method_exists( $wpdb, 'get_var' ) && method_exists( $wpdb, 'prepare' ) ) {
+				$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', 'wfmp_sync_' . $order_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			}
+			return;
+		}
+
+		if ( 0 === strpos( $lock, 'option:' ) && function_exists( 'delete_option' ) ) {
+			$option = '_wfmp_lock_' . $order_id;
+			$token  = substr( $lock, 7 );
+			if ( function_exists( 'wp_cache_delete' ) ) {
+				wp_cache_delete( $option, 'options' );
+			}
+			if ( (string) get_option( $option, '' ) === $token ) {
+				delete_option( $option );
+			}
+			return;
+		}
+
+		if ( 'memory' === $lock ) {
+			unset( self::$memory_locks[ $order_id ] );
+		}
 	}
 
 	/**
@@ -47,9 +129,39 @@ class WFMP_Sync {
 	/**
 	 * @param array<string,mixed> $mp     Pedido da Orders, recém-consultado.
 	 * @param string              $source `webhook`, `cron`, `polling`, `manual` ou `checkout` (vai na nota).
-	 * @return string Estado aplicado (`WFMP_Status::state()`), ou `skipped`.
+	 * @return string Estado aplicado (`WFMP_Status::state()`), `skipped` ou `locked`.
 	 */
 	public static function apply( WC_Order $order, array $mp, string $source ): string {
+		if ( ! self::is_ours( $order ) ) {
+			return 'skipped';
+		}
+
+		$order_id = $order->get_id();
+		$lock     = self::acquire_lock( $order_id );
+		if ( null === $lock ) {
+			WFMP_Logger::log( sprintf( 'Pedido %d: trava ocupada (%s); ignorado nesta tentativa.', $order_id, $source ), 'warning' );
+			return 'locked';
+		}
+
+		try {
+			if ( function_exists( 'wc_get_order' ) ) {
+				$fresh = wc_get_order( $order_id );
+				if ( $fresh instanceof WC_Order ) {
+					$order = $fresh;
+				}
+			}
+			return self::apply_locked( $order, $mp, $source );
+		} finally {
+			self::release_lock( $order_id, $lock );
+		}
+	}
+
+	/**
+	 * Corpo do `apply()`, executado sempre dentro da trava por pedido.
+	 *
+	 * @param array<string,mixed> $mp
+	 */
+	private static function apply_locked( WC_Order $order, array $mp, string $source ): string {
 		if ( ! self::is_ours( $order ) ) {
 			return 'skipped';
 		}
@@ -197,6 +309,7 @@ class WFMP_Sync {
 			return;
 		}
 		$order->update_meta_data( self::META_REFUNDED, (string) $mp_refunded_cents );
+		$order->save();
 	}
 
 	/** Guarda QR e prazo do Pix, que só a consulta devolve completos. @param array<string,mixed> $payment */

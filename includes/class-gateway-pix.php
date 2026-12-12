@@ -92,6 +92,7 @@ class WFMP_Gateway_Pix extends WFMP_Gateway_Base {
 
 		WFMP_Sync::adopt( $order, $mp );
 		$order->update_meta_data( WFMP_Sync::META_METHOD, 'pix' );
+		$order->save();
 		WFMP_Sync::apply( $order, $mp, 'checkout' );
 
 		// Sem QR a página de obrigado não teria o que mostrar: trata como falha técnica.
