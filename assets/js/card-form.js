@@ -54,14 +54,14 @@
 		return seen.join( ' ' );
 	}
 
-	/** CPF/CNPJ que o cliente já informou no checkout (11 ou 14 dígitos), ou texto vazio. */
+	/** CPF (11 dígitos) ou CNPJ (14 caracteres, numérico ou alfanumérico) do checkout, ou texto vazio. */
 	var DOC_FIELDS = [ '#billing_cpf', '#billing_cnpj', '#billing_document', '#billing_cpf_cnpj', 'input[name="billing_cpf"]', 'input[name="billing_cnpj"]', 'input[name="billing_document"]' ];
 
 	function checkoutDocument() {
 		for ( var i = 0; i < DOC_FIELDS.length; i++ ) {
 			var el = document.querySelector( DOC_FIELDS[ i ] );
-			var digits = el && typeof el.value === 'string' ? el.value.replace( /\D/g, '' ) : '';
-			if ( digits.length === 11 || digits.length === 14 ) { return digits; }
+			var raw = el && typeof el.value === 'string' ? el.value.toUpperCase().replace( /[^0-9A-Z]/g, '' ) : '';
+			if ( /^\d{11}$/.test( raw ) || /^[0-9A-Z]{12}\d{2}$/.test( raw ) ) { return raw; }
 		}
 		return '';
 	}

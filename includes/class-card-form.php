@@ -169,7 +169,7 @@ class WFMP_Card_Form {
 						</div>
 						<div class="wfmp-card__row">
 							<label for="wfmp-identificationNumber"><?php esc_html_e( 'Número', 'wooflow-mercadopago' ); ?><?php echo $req; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal. ?></label>
-							<input id="wfmp-identificationNumber" type="text" inputmode="numeric" autocomplete="off" maxlength="18">
+							<input id="wfmp-identificationNumber" type="text" autocomplete="off" maxlength="18">
 						</div>
 					</div>
 				</div>

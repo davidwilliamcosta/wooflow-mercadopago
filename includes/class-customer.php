@@ -120,22 +120,27 @@ class WFMP_Customer {
 		);
 	}
 
+	/** Normaliza CPF ou CNPJ: maiúsculas e sem pontuação/espaços (mantém letras do CNPJ alfanumérico). */
+	public static function normalize_tax_id( string $raw ): string {
+		return (string) preg_replace( '/[^0-9A-Z]/', '', strtoupper( $raw ) );
+	}
+
 	public static function tax_id_from_order( WC_Order $order ): string {
 		foreach ( self::TAX_META_KEYS as $key ) {
-			$digits = preg_replace( '/\D/', '', (string) $order->get_meta( $key ) );
-			if ( '' !== $digits ) {
-				return $digits;
+			$doc = self::normalize_tax_id( (string) $order->get_meta( $key ) );
+			if ( '' !== $doc ) {
+				return $doc;
 			}
 		}
 		return '';
 	}
 
-	public static function is_valid_tax_id( string $digits ): bool {
-		if ( 11 === strlen( $digits ) ) {
-			return self::is_valid_cpf( $digits );
+	public static function is_valid_tax_id( string $tax_id ): bool {
+		if ( 11 === strlen( $tax_id ) ) {
+			return self::is_valid_cpf( $tax_id );
 		}
-		if ( 14 === strlen( $digits ) ) {
-			return self::is_valid_cnpj( $digits );
+		if ( 14 === strlen( $tax_id ) ) {
+			return self::is_valid_cnpj( $tax_id );
 		}
 		return false;
 	}
@@ -145,7 +150,7 @@ class WFMP_Customer {
 	}
 
 	private static function is_valid_cpf( string $cpf ): bool {
-		if ( preg_match( '/^(\d)\1{10}$/', $cpf ) ) {
+		if ( ! preg_match( '/^\d{11}$/', $cpf ) || preg_match( '/^(\d)\1{10}$/', $cpf ) ) {
 			return false;
 		}
 		for ( $t = 9; $t < 11; $t++ ) {
@@ -161,7 +166,7 @@ class WFMP_Customer {
 	}
 
 	private static function is_valid_cnpj( string $cnpj ): bool {
-		if ( preg_match( '/^(\d)\1{13}$/', $cnpj ) ) {
+		if ( ! preg_match( '/^[0-9A-Z]{12}\d{2}$/', $cnpj ) || preg_match( '/^([0-9A-Z])\1{13}$/', $cnpj ) ) {
 			return false;
 		}
 		$weights = array(
@@ -171,7 +176,7 @@ class WFMP_Customer {
 		foreach ( $weights as $index => $weight ) {
 			$sum = 0;
 			foreach ( $weight as $i => $multiplier ) {
-				$sum += (int) $cnpj[ $i ] * $multiplier;
+				$sum += ( ord( $cnpj[ $i ] ) - 48 ) * $multiplier;
 			}
 			$rest  = $sum % 11;
 			$digit = $rest < 2 ? 0 : 11 - $rest;

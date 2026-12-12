@@ -51,10 +51,11 @@ class WFMP_Logger {
 			'/("?(?:access_token|token|secret|client_secret)"?\s*[:=]\s*"?)[^",\s&]+/i' => '$1[redacted]',
 			'/("?(?:cvv|cvc|security_code|securityCode)"?\s*[:=]\s*"?)[^",\s]+/i'  => '$1[redacted]',
 			'/[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/'                    => '[redacted_email]',
-			'/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/'                                 => '[redacted_cnpj]',
-			'/(?<!\d)\d{14}(?!\d)/'                                                  => '[redacted_cnpj]',
+			'/\b[0-9A-Za-z]{2}\.[0-9A-Za-z]{3}\.[0-9A-Za-z]{3}\/[0-9A-Za-z]{4}-\d{2}\b/' => '[redacted_cnpj]',
+			'/(?<![A-Za-z0-9])(?!(?:ORD|PAY|REF))(?=[0-9A-Z]{0,11}[A-Z])[0-9A-Z]{12}\d{2}(?![A-Za-z0-9])/' => '[redacted_cnpj]',
+			'/(?<![A-Za-z0-9])\d{14}(?![A-Za-z0-9])/'                                 => '[redacted_cnpj]',
 			'/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/'                                        => '[redacted_cpf]',
-			'/(?<!\d)\d{11}(?!\d)/'                                                  => '[redacted_cpf]',
+			'/(?<![A-Za-z0-9])\d{11}(?![A-Za-z0-9])/'                                 => '[redacted_cpf]',
 			'/\b\d(?:[ -]?\d){12,18}\b/'                                           => '[redacted_pan]',
 		);
 		return (string) preg_replace( array_keys( $patterns ), array_values( $patterns ), $message );
