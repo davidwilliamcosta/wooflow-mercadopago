@@ -4,7 +4,7 @@ Tags: mercado pago, pix, boleto, credit card, woocommerce
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.5.2
+Stable tag: 0.6.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,9 @@ No. Use the classic checkout or the WooFlow Checkout.
 Yes, the gateway ids and order meta are different. Keep only one of them enabled at checkout to avoid duplicated options.
 
 == Changelog ==
+
+= 0.6.0 =
+* Updates are delivered from the public GitHub releases: the Plugins screen, one-click update, auto-updates and WP-CLI work as with any plugin. Can be turned off with the WFMP_DISABLE_UPDATER constant or the wfmp_updater_enabled filter.
 
 = 0.5.2 =
 * Payments approved for an already cancelled WooCommerce order are now placed on hold with a warning note and admin order notice instead of releasing automatically.

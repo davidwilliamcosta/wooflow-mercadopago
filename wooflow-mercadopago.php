@@ -3,7 +3,7 @@
  * Plugin Name:       WooFlow Pagamentos para Mercado Pago
  * Plugin URI:        https://davidwilliam.studio/
  * Description:       Cartão, Pix e boleto no WooCommerce pela API de pedidos (Orders) do Mercado Pago. Plugin independente, sem vínculo com o Mercado Pago. Configurável inteiro pelo painel WooFlow.
- * Version:           0.5.2
+ * Version:           0.6.0
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            David William da Costa
@@ -14,21 +14,24 @@
  * Requires Plugins:  woocommerce
  * WC requires at least: 8.0
  * WC tested up to:  11.3
+ * Update URI:        https://github.com/davidwilliamcosta/wooflow-mercadopago
  *
- * Em desenvolvimento (Fase 4: boleto). Cartão, Pix e boleto cobram pela Orders
- * API. Plano: docs/PLANO-wooflow-mercadopago.md do repositório wooflow-admin.
+ * Cartão, Pix e boleto cobram pela Orders API. Atualizações pelas releases do
+ * GitHub (includes/class-updater.php). Plano: docs/PLANO-wooflow-mercadopago.md
+ * do repositório wooflow-admin.
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WFMP_VERSION', '0.5.2' );
+define( 'WFMP_VERSION', '0.6.0' );
 define( 'WFMP_FILE', __FILE__ );
 define( 'WFMP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WFMP_URL', plugin_dir_url( __FILE__ ) );
 
 if ( ! function_exists( 'wfmp_fs' ) ) {
 	/**
-	 * Freemius (id 47200): distribuição e atualização. Plugin grátis, sem planos.
+	 * Freemius (id 47200): distribuição e opt-in. Plugin grátis, sem planos; o Freemius não
+	 * entrega atualização de plugin grátis, por isso elas vêm do GitHub (WFMP_Updater).
 	 *
 	 * @return Freemius
 	 */
@@ -127,6 +130,10 @@ register_deactivation_hook(
 		}
 	}
 );
+
+// Atualizações pelo GitHub: fora do wfmp_init para funcionar mesmo com o WooCommerce desligado.
+require_once WFMP_PATH . 'includes/class-updater.php';
+WFMP_Updater::register();
 
 add_action( 'plugins_loaded', 'wfmp_init', 11 );
 
