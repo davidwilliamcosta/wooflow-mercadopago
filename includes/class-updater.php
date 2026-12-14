@@ -10,6 +10,12 @@
  * de Plugins, o "Atualizar agora", a atualização automática e o WP-CLI funcionam como em
  * qualquer plugin. Os detalhes da versão ("Ver detalhes") vêm de `plugins_api`.
  *
+ * A atualização automática do WordPress vem ligada para este plugin: na primeira carga no painel
+ * (instalação ou atualização para a 0.6.1+), o plugin entra na lista `auto_update_plugins`, a mesma
+ * que o link "Ativar atualizações automáticas" grava. Isso acontece uma vez só (marca
+ * `wfmp_auto_update_default`): se o lojista desligar depois, a escolha dele fica. Não usamos o
+ * filtro `auto_update_plugin`, que forçaria o valor e tiraria o link da tela de Plugins.
+ *
  * Desligar: constante `WFMP_DISABLE_UPDATER` ou filtro `wfmp_updater_enabled`.
  */
 
@@ -22,6 +28,7 @@ final class WFMP_Updater {
 	public const CACHE_KEY   = 'wfmp_github_release';
 	public const CACHE_TTL   = 6 * HOUR_IN_SECONDS;
 	public const ERROR_TTL   = HOUR_IN_SECONDS;
+	public const AUTO_FLAG   = 'wfmp_auto_update_default';
 	private const ASSET_HOST = 'github.com';
 
 	public static function register(): void {
@@ -35,6 +42,36 @@ final class WFMP_Updater {
 		add_filter( 'update_plugins_github.com', array( __CLASS__, 'check' ), 10, 3 );
 		add_filter( 'plugins_api', array( __CLASS__, 'details' ), 20, 3 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'flush' ), 10, 0 );
+		add_action( 'admin_init', array( __CLASS__, 'enable_auto_update_once' ) );
+	}
+
+	/**
+	 * Liga a atualização automática deste plugin uma única vez por site.
+	 *
+	 * @return bool true quando ligou agora.
+	 */
+	public static function enable_auto_update_once(): bool {
+		if ( '1' === get_option( self::AUTO_FLAG ) ) {
+			return false;
+		}
+
+		// Atualização automática de plugins desligada no site inteiro (constante ou filtro): não mexe
+		// e tenta de novo depois, caso o site libere.
+		if ( function_exists( 'wp_is_auto_update_enabled_for_type' ) && ! wp_is_auto_update_enabled_for_type( 'plugin' ) ) {
+			return false;
+		}
+
+		$file    = plugin_basename( WFMP_FILE );
+		$enabled = (array) get_site_option( 'auto_update_plugins', array() );
+		$changed = ! in_array( $file, $enabled, true );
+		if ( $changed ) {
+			$enabled[] = $file;
+			update_site_option( 'auto_update_plugins', array_values( array_unique( $enabled ) ) );
+		}
+
+		update_option( self::AUTO_FLAG, '1' );
+
+		return $changed;
 	}
 
 	/**

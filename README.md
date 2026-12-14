@@ -2,7 +2,7 @@
 
 Cartão, Pix e boleto no WooCommerce pela **API de pedidos (Orders)** do Mercado Pago, com configuração completa no painel WooFlow (contrato `wfa_payment_providers` v1). Sem o painel, configura-se pela tela do WooCommerce.
 
-**Estado: 0.6.0, Fases 1 a 4 prontas, opt-in pelo Freemius (id 47200) e atualizações pelas releases do GitHub** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
+**Estado: 0.6.1, Fases 1 a 4 prontas, opt-in pelo Freemius (id 47200) e atualizações pelas releases do GitHub** (cartão, Pix e boleto cobram pela Orders). Falta a revisão final e o lançamento. Plano e fases: `docs/PLANO-wooflow-mercadopago.md` no repositório `wooflow-admin`; medições da API em `docs/api-orders-notas.md`.
 
 ## O que faz
 
@@ -41,6 +41,8 @@ scripts/package.sh   # roda os testes, confere a versão e gera release/wooflow-
 O Freemius não entrega atualização de plugin grátis. Por isso o cabeçalho `Update URI` aponta para este repositório e `WFMP_Updater` (`includes/class-updater.php`) responde ao filtro `update_plugins_github.com`: lê a última release pública (`releases/latest`, sem rascunho nem pré-release), usa como pacote o zip anexado `wooflow-mercadopago-<versão>.zip` e tira os requisitos do `readme.txt` da tag. Cache de 6 h (1 h em caso de erro); "Verificar novamente" em Painel > Atualizações ignora o cache.
 
 Para publicar uma versão: `scripts/package.sh`, tag `v<versão>` e release no GitHub **com o zip anexado** (sem o zip a release é ignorada). Desligar nas lojas: constante `WFMP_DISABLE_UPDATER` ou filtro `wfmp_updater_enabled`.
+
+A atualização automática do WordPress vem ligada: na primeira carga do painel depois de instalar ou atualizar (0.6.1+), o plugin entra em `auto_update_plugins`, uma vez só (marca `wfmp_auto_update_default`). Se o lojista desligar em Plugins, a escolha fica. Se o site desliga atualização automática de plugins por constante ou filtro, nada muda.
 
 Ao desativar o plugin os eventos agendados saem; ao desinstalar (gancho `after_uninstall` do Freemius; `uninstall.php` é proibido com o SDK), também saem as options `dw_mercadopago*` e as metas `_mercadopago_*`.
 

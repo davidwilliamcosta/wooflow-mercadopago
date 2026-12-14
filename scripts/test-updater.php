@@ -3,6 +3,14 @@
 require __DIR__ . '/bootstrap-test.php';
 define( 'HOUR_IN_SECONDS', 3600 );
 function esc_html( $s ) { return htmlspecialchars( (string) $s, ENT_QUOTES ); }
+define( 'WFMP_FILE', '/x/wp-content/plugins/wooflow-mercadopago/wooflow-mercadopago.php' );
+$GLOBALS['wfmp_site_options'] = array();
+$GLOBALS['wfmp_auto_enabled'] = true;
+function plugin_basename( $f ) { return 'wooflow-mercadopago/wooflow-mercadopago.php'; }
+function update_option( $k, $v ) { $GLOBALS['wfmp_options'][ $k ] = $v; return true; }
+function get_site_option( $k, $d = false ) { return $GLOBALS['wfmp_site_options'][ $k ] ?? $d; }
+function update_site_option( $k, $v ) { $GLOBALS['wfmp_site_options'][ $k ] = $v; return true; }
+function wp_is_auto_update_enabled_for_type( $t ) { return $GLOBALS['wfmp_auto_enabled']; }
 require dirname( __DIR__ ) . '/includes/class-updater.php';
 
 $base = 'https://github.com/davidwilliamcosta/wooflow-mercadopago/releases/download/v0.6.0/';
@@ -47,5 +55,29 @@ echo "WFMP_Updater::markdown_to_html\n";
 check( 'lista e negrito', WFMP_Updater::markdown_to_html( "**0.6.0**\n- um\n- `dois`\n\nfim" ), '<p><strong>0.6.0</strong></p><ul><li>um</li><li><code>dois</code></li></ul><p>fim</p>' );
 check( 'HTML escapado', WFMP_Updater::markdown_to_html( '<script>x</script>' ), '<p>&lt;script&gt;x&lt;/script&gt;</p>' );
 check( 'lista no fim fecha', WFMP_Updater::markdown_to_html( "* a" ), '<ul><li>a</li></ul>' );
+
+echo "WFMP_Updater::enable_auto_update_once\n";
+$me   = 'wooflow-mercadopago/wooflow-mercadopago.php';
+$auto = static fn() => $GLOBALS['wfmp_site_options']['auto_update_plugins'] ?? null;
+
+$GLOBALS['wfmp_auto_enabled'] = false;
+check( 'site com auto-update de plugins desligado: não mexe', WFMP_Updater::enable_auto_update_once(), false );
+check( 'lista intacta', $auto(), null );
+check( 'sem marca, tenta de novo depois', $GLOBALS['wfmp_options']['wfmp_auto_update_default'] ?? null, null );
+
+$GLOBALS['wfmp_auto_enabled'] = true;
+$GLOBALS['wfmp_site_options']['auto_update_plugins'] = array( 'outro/outro.php' );
+check( 'primeira vez liga', WFMP_Updater::enable_auto_update_once(), true );
+check( 'preserva os outros plugins', $auto(), array( 'outro/outro.php', $me ) );
+check( 'marca gravada como 1', $GLOBALS['wfmp_options']['wfmp_auto_update_default'] ?? null, '1' );
+
+$GLOBALS['wfmp_site_options']['auto_update_plugins'] = array( 'outro/outro.php' ); // lojista desligou
+check( 'segunda vez não religa', WFMP_Updater::enable_auto_update_once(), false );
+check( 'escolha do lojista mantida', $auto(), array( 'outro/outro.php' ) );
+
+$GLOBALS['wfmp_options'] = array();
+$GLOBALS['wfmp_site_options']['auto_update_plugins'] = array( $me );
+check( 'já ligado: não duplica', WFMP_Updater::enable_auto_update_once(), false );
+check( 'lista sem duplicata', $auto(), array( $me ) );
 
 finish();

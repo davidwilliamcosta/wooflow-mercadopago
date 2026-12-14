@@ -3,7 +3,7 @@
  * Plugin Name:       WooFlow Pagamentos para Mercado Pago
  * Plugin URI:        https://davidwilliam.studio/
  * Description:       Cartão, Pix e boleto no WooCommerce pela API de pedidos (Orders) do Mercado Pago. Plugin independente, sem vínculo com o Mercado Pago. Configurável inteiro pelo painel WooFlow.
- * Version:           0.6.0
+ * Version:           0.6.1
  * Requires at least: 6.4
  * Requires PHP:      8.1
  * Author:            David William da Costa
@@ -23,7 +23,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'WFMP_VERSION', '0.6.0' );
+define( 'WFMP_VERSION', '0.6.1' );
 define( 'WFMP_FILE', __FILE__ );
 define( 'WFMP_PATH', plugin_dir_path( __FILE__ ) );
 define( 'WFMP_URL', plugin_dir_url( __FILE__ ) );
@@ -86,6 +86,7 @@ function wfmp_uninstall_cleanup(): void {
 	delete_option( 'woocommerce_dw_mercadopago_settings' );
 	delete_option( 'woocommerce_dw_mercadopago_pix_settings' );
 	delete_option( 'woocommerce_dw_mercadopago_boleto_settings' );
+	delete_option( 'wfmp_auto_update_default' );
 
 	// Freios da consulta de pagamento pela página de obrigado e travas de sincronização.
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_wfmp_' ) . '%', $wpdb->esc_like( '_transient_timeout_wfmp_' ) . '%', $wpdb->esc_like( '_wfmp_lock_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
