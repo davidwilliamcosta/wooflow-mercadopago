@@ -5,6 +5,7 @@ require __DIR__ . '/bootstrap-test.php';
 $GLOBALS['wfmp_orders']  = array();
 $GLOBALS['wfmp_refunds'] = array();
 $GLOBALS['wfmp_logs']    = array();
+$GLOBALS['wfmp_notices'] = array();
 
 class WC_Order {
 	public array $notes          = array();
@@ -28,6 +29,13 @@ class WC_Order {
 	public function get_status(): string { return $this->status; }
 	public function get_total(): float { return $this->total; }
 	public function get_payment_method(): string { return $this->method; }
+	public function get_billing_email(): string { return 'comprador@example.com'; }
+	public function get_billing_first_name(): string { return 'Ana'; }
+	public function get_billing_last_name(): string { return 'Silva'; }
+	public function get_billing_postcode(): string { return '01310-100'; }
+	public function get_billing_address_1(): string { return 'Av Paulista'; }
+	public function get_billing_city(): string { return 'Sao Paulo'; }
+	public function get_billing_state(): string { return 'SP'; }
 	public function is_paid(): bool { return in_array( $this->status, array( 'processing', 'completed' ), true ); }
 
 	/** @param string|array<int,string> $status */
@@ -103,12 +111,38 @@ class WFMP_Logger {
 
 class WFMP_Pix_Expiry {
 	public static array $unscheduled = array();
+	public static array $scheduled   = array();
+	public static function schedule( int $order_id, int $expires_at ): void { self::$scheduled[] = array( $order_id, $expires_at ); }
 	public static function unschedule( int $order_id ): void { self::$unscheduled[] = $order_id; }
 }
 
+class WC_Payment_Gateway {
+	public function get_option( string $key, string $default = '' ): string { return $default; }
+	public function get_return_url( WC_Order $order ): string { return 'https://example.com/obrigado/' . $order->get_id(); }
+}
+
+function wc_add_notice( string $message, string $type = 'error' ): void {
+	$GLOBALS['wfmp_notices'][] = array( $type, $message );
+}
+
+function is_email( $email ) {
+	return false !== filter_var( (string) $email, FILTER_VALIDATE_EMAIL );
+}
+
+if ( ! defined( 'DAY_IN_SECONDS' ) ) {
+	define( 'DAY_IN_SECONDS', 86400 );
+}
+
 require dirname( __DIR__ ) . '/includes/class-api.php';
+require dirname( __DIR__ ) . '/includes/class-customer.php';
+require dirname( __DIR__ ) . '/includes/class-payload.php';
+require dirname( __DIR__ ) . '/includes/class-messages.php';
 require dirname( __DIR__ ) . '/includes/class-status.php';
 require dirname( __DIR__ ) . '/includes/class-sync.php';
+require dirname( __DIR__ ) . '/includes/class-gateway-base.php';
+require dirname( __DIR__ ) . '/includes/class-gateway.php';
+require dirname( __DIR__ ) . '/includes/class-gateway-pix.php';
+require dirname( __DIR__ ) . '/includes/class-gateway-boleto.php';
 
 echo "idempotência de pagamento com objeto desatualizado (recarrega sob trava)\n";
 $order = new WC_Order( 101, 'on-hold', 100.00, 'dw_mercadopago_pix', array( WFMP_Sync::META_ORDER_ID => 'ORD101' ) );
@@ -457,5 +491,200 @@ check( 'belongs_to recusa referência vazia quando id difere do guardado', WFMP_
 check( 'belongs_to recusa 126-x mesmo com id guardado igual', WFMP_Sync::belongs_to( $order_126, array_merge( $mp_126_empty_ref, array( 'external_reference' => '126-x' ) ) ), false );
 check( 'apply confirma pedido com id guardado e referência vazia', WFMP_Sync::apply( $order_126, $mp_126_empty_ref, 'webhook' ), 'paid' );
 check( 'pedido 126 foi para processing', $GLOBALS['wfmp_orders'][126]->get_status(), 'processing' );
+
+echo "limpeza de restos da tentativa anterior (forget_attempt, adopt e resume_existing)\n";
+$full_attempt_meta = array(
+	WFMP_Sync::META_ORDER_ID          => 'ORD_ANTIGA',
+	WFMP_Sync::META_PAYMENT_ID        => 'PAY_ANTIGA',
+	WFMP_Sync::META_STATUS            => 'failed/rejected',
+	WFMP_Sync::META_PAID_AFTER_CANCEL => 'yes',
+	'_mercadopago_3ds_url'            => 'https://acs.example/old',
+	'_mercadopago_pix_qr_code'        => 'QR_ANTIGO',
+	'_mercadopago_pix_qr_base64'      => 'BASE64_ANTIGO',
+	'_mercadopago_pix_ticket_url'     => 'https://mp.example/pix-antigo',
+	WFMP_Sync::META_PIX_EXPIRES       => '1700000000',
+	WFMP_Sync::META_BOLETO_URL        => 'https://mp.example/boleto-antigo',
+	WFMP_Sync::META_BOLETO_LINE       => '11111.22222',
+	WFMP_Sync::META_BOLETO_DUE        => '1700000100',
+	'_mercadopago_underpaid'          => 'yes',
+	WFMP_Sync::META_REFUNDED          => '2500',
+	WFMP_Sync::META_CHARGEBACK        => 'yes',
+);
+
+// 1. Pedido com metas de Pix antigas que adota nova cobrança Pix fica com o QR novo e preserva histórico.
+WFMP_Pix_Expiry::$unscheduled = array();
+$order_pix_retry              = new WC_Order( 401, 'failed', 100.00, 'dw_mercadopago_pix', $full_attempt_meta );
+$order_pix_retry->save();
+$mp_pix_new = array(
+	'id'                 => 'ORD_NOVA',
+	'external_reference' => '401',
+	'status'             => 'action_required',
+	'status_detail'      => 'waiting_transfer',
+	'total_amount'       => '100.00',
+	'transactions'       => array(
+		'payments' => array(
+			array(
+				'id'                 => 'PAY_NOVA',
+				'date_of_expiration' => '2030-01-10T12:00:00-03:00',
+				'payment_method'     => array(
+					'id'             => 'pix',
+					'type'           => 'bank_transfer',
+					'qr_code'        => 'QR_NOVO',
+					'qr_code_base64' => 'BASE64_NOVO',
+					'ticket_url'     => 'https://mp.example/pix-novo',
+				),
+			),
+		),
+	),
+);
+WFMP_Sync::adopt( $order_pix_retry, $mp_pix_new );
+$after_adopt_keys = array_keys( $order_pix_retry->meta );
+sort( $after_adopt_keys );
+check( 'adopt mantém só META_REFUNDED e META_CHARGEBACK', $after_adopt_keys, array( WFMP_Sync::META_CHARGEBACK, WFMP_Sync::META_REFUNDED ) );
+check( 'adopt desagenda expiração anterior', in_array( 401, WFMP_Pix_Expiry::$unscheduled, true ), true );
+
+$order_pix_retry->save();
+check( 'apply na nova tentativa Pix devolve pending', WFMP_Sync::apply( $order_pix_retry, $mp_pix_new, 'checkout' ), 'pending' );
+$persisted_401 = $GLOBALS['wfmp_orders'][401];
+check( 'QR novo gravado após adopt', $persisted_401->get_meta( '_mercadopago_pix_qr_code' ), 'QR_NOVO' );
+check( 'base64 novo gravado após adopt', $persisted_401->get_meta( '_mercadopago_pix_qr_base64' ), 'BASE64_NOVO' );
+check( 'ticket_url novo gravado após adopt', $persisted_401->get_meta( '_mercadopago_pix_ticket_url' ), 'https://mp.example/pix-novo' );
+check( 'prazo Pix novo gravado após adopt', $persisted_401->get_meta( WFMP_Sync::META_PIX_EXPIRES ), (string) strtotime( '2030-01-10T12:00:00-03:00' ) );
+check( 'META_ORDER_ID atualizado para ORD_NOVA', $persisted_401->get_meta( WFMP_Sync::META_ORDER_ID ), 'ORD_NOVA' );
+check( 'META_REFUNDED preservado após adopt + apply', $persisted_401->get_meta( WFMP_Sync::META_REFUNDED ), '2500' );
+check( 'META_CHARGEBACK preservado após adopt + apply', $persisted_401->get_meta( WFMP_Sync::META_CHARGEBACK ), 'yes' );
+
+// 2. resume_existing e adopt apagam exatamente a mesma lista e preservam META_REFUNDED / META_CHARGEBACK.
+$GLOBALS['wfmp_options']['woocommerce_dw_mercadopago_settings'] = array( 'access_token' => 'TEST-token-ok' );
+WFMP_API::$transport = static function (): array {
+	return array(
+		'response' => array( 'code' => 200 ),
+		'body'     => json_encode( array( 'id' => 'ORD_ANTIGA', 'status' => 'failed', 'status_detail' => 'rejected_by_issuer' ) ),
+	);
+};
+WFMP_Pix_Expiry::$unscheduled = array();
+$order_resume                 = new WC_Order( 402, 'failed', 100.00, 'dw_mercadopago', $full_attempt_meta );
+$order_resume->save();
+
+$gateway_card    = ( new ReflectionClass( WFMP_Gateway::class ) )->newInstanceWithoutConstructor();
+$resume_method   = new ReflectionMethod( WFMP_Gateway::class, 'resume_existing' );
+$resume_result   = $resume_method->invoke( $gateway_card, $order_resume );
+$after_res_keys  = array_keys( $order_resume->meta );
+sort( $after_res_keys );
+check( 'resume_existing devolve null em cobrança recusada', $resume_result, null );
+check( 'resume_existing e adopt apagam a mesma lista', $after_res_keys, $after_adopt_keys );
+check( 'resume_existing preserva META_REFUNDED', $order_resume->get_meta( WFMP_Sync::META_REFUNDED ), '2500' );
+check( 'resume_existing desagenda expiração anterior', in_array( 402, WFMP_Pix_Expiry::$unscheduled, true ), true );
+
+// 3. Pix e boleto sobem _mercadopago_attempt em resposta 2xx com falha ou sem QR/link.
+$pix_gateway    = ( new ReflectionClass( WFMP_Gateway_Pix::class ) )->newInstanceWithoutConstructor();
+$boleto_gateway = ( new ReflectionClass( WFMP_Gateway_Boleto::class ) )->newInstanceWithoutConstructor();
+
+// 3a. Pix 2xx mas apply devolve failed.
+$order_pix_fail = new WC_Order( 403, 'pending', 50.00, 'dw_mercadopago_pix' );
+$order_pix_fail->save();
+WFMP_API::$transport = static function (): array {
+	return array(
+		'response' => array( 'code' => 201 ),
+		'body'     => json_encode(
+			array(
+				'id'                 => 'ORD403',
+				'external_reference' => '403',
+				'status'             => 'failed',
+				'status_detail'      => 'rejected_other',
+				'total_amount'       => '50.00',
+				'transactions'       => array(
+					'payments' => array(
+						array( 'id' => 'PAY403', 'payment_method' => array( 'id' => 'pix', 'type' => 'bank_transfer', 'qr_code' => 'QR_FAILED' ) ),
+					),
+				),
+			)
+		),
+	);
+};
+$res_pix_fail = $pix_gateway->process_payment( 403 );
+check( 'Pix 2xx failed devolve fail', $res_pix_fail['result'] ?? '', 'fail' );
+check( 'Pix 2xx failed sobe _mercadopago_attempt para 2', $GLOBALS['wfmp_orders'][403]->get_meta( '_mercadopago_attempt' ), '2' );
+
+// 3b. Pix 2xx pending mas sem QR Code.
+$order_pix_noqr = new WC_Order( 404, 'pending', 50.00, 'dw_mercadopago_pix' );
+$order_pix_noqr->save();
+WFMP_API::$transport = static function (): array {
+	return array(
+		'response' => array( 'code' => 201 ),
+		'body'     => json_encode(
+			array(
+				'id'                 => 'ORD404',
+				'external_reference' => '404',
+				'status'             => 'action_required',
+				'status_detail'      => 'waiting_transfer',
+				'total_amount'       => '50.00',
+				'transactions'       => array(
+					'payments' => array(
+						array( 'id' => 'PAY404', 'payment_method' => array( 'id' => 'pix', 'type' => 'bank_transfer' ) ),
+					),
+				),
+			)
+		),
+	);
+};
+$res_pix_noqr = $pix_gateway->process_payment( 404 );
+check( 'Pix 2xx sem QR devolve fail', $res_pix_noqr['result'] ?? '', 'fail' );
+check( 'Pix 2xx sem QR sobe _mercadopago_attempt para 2', $GLOBALS['wfmp_orders'][404]->get_meta( '_mercadopago_attempt' ), '2' );
+
+// 3c. Boleto 2xx mas apply devolve cancelled.
+$boleto_meta       = array( '_billing_cpf' => '52998224725', '_billing_number' => '100', '_billing_neighborhood' => 'Centro' );
+$order_boleto_fail = new WC_Order( 405, 'pending', 50.00, 'dw_mercadopago_boleto', $boleto_meta );
+$order_boleto_fail->save();
+WFMP_API::$transport = static function (): array {
+	return array(
+		'response' => array( 'code' => 201 ),
+		'body'     => json_encode(
+			array(
+				'id'                 => 'ORD405',
+				'external_reference' => '405',
+				'status'             => 'canceled',
+				'status_detail'      => 'canceled',
+				'total_amount'       => '50.00',
+				'transactions'       => array(
+					'payments' => array(
+						array( 'id' => 'PAY405', 'payment_method' => array( 'id' => 'boleto', 'type' => 'ticket', 'ticket_url' => 'https://mp.example/b405' ) ),
+					),
+				),
+			)
+		),
+	);
+};
+$res_boleto_fail = $boleto_gateway->process_payment( 405 );
+check( 'Boleto 2xx cancelled devolve fail', $res_boleto_fail['result'] ?? '', 'fail' );
+check( 'Boleto 2xx cancelled sobe _mercadopago_attempt para 2', $GLOBALS['wfmp_orders'][405]->get_meta( '_mercadopago_attempt' ), '2' );
+
+// 3d. Boleto 2xx pending mas sem ticket_url.
+$order_boleto_nourl = new WC_Order( 406, 'pending', 50.00, 'dw_mercadopago_boleto', $boleto_meta );
+$order_boleto_nourl->save();
+WFMP_API::$transport = static function (): array {
+	return array(
+		'response' => array( 'code' => 201 ),
+		'body'     => json_encode(
+			array(
+				'id'                 => 'ORD406',
+				'external_reference' => '406',
+				'status'             => 'action_required',
+				'status_detail'      => 'waiting_payment',
+				'total_amount'       => '50.00',
+				'transactions'       => array(
+					'payments' => array(
+						array( 'id' => 'PAY406', 'payment_method' => array( 'id' => 'boleto', 'type' => 'ticket' ) ),
+					),
+				),
+			)
+		),
+	);
+};
+$res_boleto_nourl = $boleto_gateway->process_payment( 406 );
+check( 'Boleto 2xx sem link devolve fail', $res_boleto_nourl['result'] ?? '', 'fail' );
+check( 'Boleto 2xx sem link sobe _mercadopago_attempt para 2', $GLOBALS['wfmp_orders'][406]->get_meta( '_mercadopago_attempt' ), '2' );
+
+WFMP_API::$transport = null;
 
 finish();

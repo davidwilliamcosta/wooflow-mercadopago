@@ -206,9 +206,7 @@ class WFMP_Gateway extends WFMP_Gateway_Base {
 		if ( in_array( WFMP_Status::state( $mp ), array( 'paid', 'pending' ), true ) ) {
 			return $this->conclude( $order, $mp, max( 1, (int) $order->get_meta( '_mercadopago_attempt' ) ) );
 		}
-		foreach ( array( WFMP_Sync::META_ORDER_ID, WFMP_Sync::META_PAYMENT_ID, WFMP_Sync::META_STATUS, '_mercadopago_3ds_url' ) as $meta ) {
-			$order->delete_meta_data( $meta );
-		}
+		WFMP_Sync::forget_attempt( $order );
 		$order->save();
 		return null;
 	}

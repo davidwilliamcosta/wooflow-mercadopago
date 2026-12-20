@@ -191,6 +191,33 @@ class WFMP_Sync {
 		}
 	}
 
+	private const ATTEMPT_META = array(
+		self::META_ORDER_ID,
+		self::META_PAYMENT_ID,
+		self::META_STATUS,
+		self::META_PAID_AFTER_CANCEL,
+		'_mercadopago_3ds_url',
+		'_mercadopago_pix_qr_code',
+		'_mercadopago_pix_qr_base64',
+		'_mercadopago_pix_ticket_url',
+		self::META_PIX_EXPIRES,
+		self::META_BOLETO_URL,
+		self::META_BOLETO_LINE,
+		self::META_BOLETO_DUE,
+		'_mercadopago_underpaid',
+	);
+
+	/**
+	 * Limpa os restos da tentativa anterior no pedido (mantém `META_REFUNDED` e
+	 * `META_CHARGEBACK`, que são histórico) e desagenda a expiração pendente.
+	 */
+	public static function forget_attempt( WC_Order $order ): void {
+		foreach ( self::ATTEMPT_META as $meta ) {
+			$order->delete_meta_data( $meta );
+		}
+		WFMP_Pix_Expiry::unschedule( $order->get_id() );
+	}
+
 	/**
 	 * Uma nova tentativa criou outro pedido na Orders: o vínculo da tentativa anterior (recusada, cancelada)
 	 * sai, senão o `apply()` ignora o pedido novo ("id difere do guardado") e o comprador fica sem Pix/boleto.
@@ -204,9 +231,7 @@ class WFMP_Sync {
 		if ( '' === $mp_id || '' === $stored || 0 === strcasecmp( $stored, $mp_id ) ) {
 			return;
 		}
-		foreach ( array( self::META_ORDER_ID, self::META_PAYMENT_ID, self::META_STATUS, self::META_PAID_AFTER_CANCEL, '_mercadopago_3ds_url' ) as $meta ) {
-			$order->delete_meta_data( $meta );
-		}
+		self::forget_attempt( $order );
 	}
 
 	/**

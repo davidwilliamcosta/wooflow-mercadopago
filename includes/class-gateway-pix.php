@@ -93,12 +93,24 @@ class WFMP_Gateway_Pix extends WFMP_Gateway_Base {
 		WFMP_Sync::adopt( $order, $mp );
 		$order->update_meta_data( WFMP_Sync::META_METHOD, 'pix' );
 		$order->save();
-		WFMP_Sync::apply( $order, $mp, 'checkout' );
+		$state = WFMP_Sync::apply( $order, $mp, 'checkout' );
 
-		// Sem QR a página de obrigado não teria o que mostrar: trata como falha técnica.
+		// Sem QR ou cobrança recusada/cancelada: sobe a tentativa para a próxima usar outra chave de idempotência.
 		$order = wc_get_order( $order->get_id() );
-		if ( ! $order instanceof WC_Order || '' === (string) $order->get_meta( '_mercadopago_pix_qr_code' ) ) {
+		if ( ! $order instanceof WC_Order ) {
 			wc_add_notice( __( 'O Mercado Pago não devolveu o QR Code. Tente novamente.', 'wooflow-mercadopago' ), 'error' );
+			return array( 'result' => 'fail' );
+		}
+		$failed_state = in_array( $state, array( 'failed', 'cancelled', 'skipped' ), true );
+		if ( $failed_state || '' === (string) $order->get_meta( '_mercadopago_pix_qr_code' ) ) {
+			$order->update_meta_data( '_mercadopago_attempt', (string) ( $attempt + 1 ) );
+			$order->save();
+			wc_add_notice(
+				$failed_state
+					? __( 'Não foi possível gerar o Pix agora. Tente novamente em instantes.', 'wooflow-mercadopago' )
+					: __( 'O Mercado Pago não devolveu o QR Code. Tente novamente.', 'wooflow-mercadopago' ),
+				'error'
+			);
 			return array( 'result' => 'fail' );
 		}
 
