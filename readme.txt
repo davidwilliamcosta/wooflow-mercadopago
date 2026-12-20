@@ -4,7 +4,7 @@ Tags: mercado pago, pix, boleto, credit card, woocommerce
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.6.1
+Stable tag: 0.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -67,6 +67,10 @@ No. Use the classic checkout or the WooFlow Checkout.
 Yes, the gateway ids and order meta are different. Keep only one of them enabled at checkout to avoid duplicated options.
 
 == Changelog ==
+
+= 0.6.2 =
+* Hardened order matching in webhook lookup and synchronization so charges from other stores or with mismatched references, amounts or payment methods are ignored without modifying the order.
+* Cleared leftover Pix, boleto and underpayment metadata when retrying a failed attempt, and incremented the idempotency attempt counter when Pix or boleto returns a failed or cancelled state or missing payment data on a 2xx response.
 
 = 0.6.1 =
 * WordPress auto-updates are turned on for this plugin once, on install or on updating to this version. Store owners can still turn them off on the Plugins screen, and that choice is kept.
