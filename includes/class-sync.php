@@ -38,6 +38,81 @@ class WFMP_Sync {
 	}
 
 	/**
+	 * Confere se o pedido da Orders pertence a este pedido do WooCommerce.
+	 *
+	 * Quando já há `META_ORDER_ID` guardado, exige que o id recebido (se
+	 * presente) bata com o guardado e que a referência seja igual ao número do
+	 * pedido em texto (ou vazia quando o id bate). Sem id guardado (adoção),
+	 * exige também `total_amount` igual ao total do pedido em centavos e o meio
+	 * do primeiro pagamento compatível com o gateway do pedido.
+	 *
+	 * @param array<string,mixed> $mp
+	 */
+	public static function belongs_to( WC_Order $order, array $mp ): bool {
+		return '' === self::ownership_error( $order, $mp );
+	}
+
+	/**
+	 * Motivo pelo qual a cobrança não pertence ao pedido (`referência`, `valor`,
+	 * `meio` ou `id`), ou string vazia quando pertence.
+	 *
+	 * @param array<string,mixed> $mp
+	 */
+	private static function ownership_error( WC_Order $order, array $mp ): string {
+		$order_id  = (string) $order->get_id();
+		$reference = (string) ( $mp['external_reference'] ?? '' );
+		$mp_id     = (string) ( $mp['id'] ?? '' );
+		$stored    = (string) $order->get_meta( self::META_ORDER_ID );
+
+		if ( '' !== $stored ) {
+			if ( '' !== $mp_id && 0 !== strcasecmp( $stored, $mp_id ) ) {
+				return 'id';
+			}
+			if ( '' === $reference ) {
+				return '' !== $mp_id ? '' : 'referência';
+			}
+			return $reference === $order_id ? '' : 'referência';
+		}
+
+		if ( '' === $reference || $reference !== $order_id ) {
+			return 'referência';
+		}
+
+		if ( ! isset( $mp['total_amount'] ) || ! is_numeric( $mp['total_amount'] ) ) {
+			return 'valor';
+		}
+		if ( WFMP_API::to_cents( $mp['total_amount'] ) !== WFMP_API::to_cents( $order->get_total() ) ) {
+			return 'valor';
+		}
+
+		if ( ! self::method_matches( (string) $order->get_payment_method(), WFMP_Status::first_payment( $mp ) ) ) {
+			return 'meio';
+		}
+
+		return '';
+	}
+
+	/** @param array<string,mixed> $payment */
+	private static function method_matches( string $gateway_id, array $payment ): bool {
+		$method = $payment['payment_method'] ?? array();
+		if ( ! is_array( $method ) ) {
+			return false;
+		}
+		$id   = strtolower( (string) ( $method['id'] ?? '' ) );
+		$type = strtolower( (string) ( $method['type'] ?? '' ) );
+
+		switch ( $gateway_id ) {
+			case 'dw_mercadopago':
+				return in_array( $type, array( 'credit_card', 'debit_card' ), true );
+			case 'dw_mercadopago_pix':
+				return 'pix' === $id;
+			case 'dw_mercadopago_boleto':
+				return 'boleto' === $id;
+		}
+		return false;
+	}
+
+	/**
 	 * Trava por pedido: usa `GET_LOCK` do MySQL e cai para `add_option` atômico
 	 * (com prazo de 30 s) se o banco não suportar `GET_LOCK`.
 	 *
@@ -176,16 +251,20 @@ class WFMP_Sync {
 			return 'skipped';
 		}
 
-		// O pedido da Orders tem de ser o deste pedido do Woo: confere a referência e o id guardado.
-		$reference = (string) ( $mp['external_reference'] ?? '' );
-		if ( '' !== $reference && (int) $reference !== $order->get_id() ) {
-			WFMP_Logger::log( sprintf( 'Pedido %d: external_reference %s não confere; ignorado.', $order->get_id(), $reference ), 'warning' );
-			return 'skipped';
-		}
-		$mp_id  = (string) ( $mp['id'] ?? '' );
-		$stored = (string) $order->get_meta( self::META_ORDER_ID );
-		if ( '' !== $stored && '' !== $mp_id && 0 !== strcasecmp( $stored, $mp_id ) ) {
-			WFMP_Logger::log( sprintf( 'Pedido %d: id %s difere do guardado; ignorado.', $order->get_id(), $mp_id ), 'warning' );
+		// O pedido da Orders tem de ser o deste pedido do Woo: confere referência, id guardado e (na adoção) valor e meio.
+		$mp_id    = (string) ( $mp['id'] ?? '' );
+		$stored   = (string) $order->get_meta( self::META_ORDER_ID );
+		$mismatch = self::ownership_error( $order, $mp );
+		if ( '' !== $mismatch ) {
+			WFMP_Logger::log(
+				sprintf(
+					'Pedido %d: cobrança %s ignorada (não pertence ao pedido: %s).',
+					$order->get_id(),
+					'' !== $mp_id ? $mp_id : 'sem id',
+					$mismatch
+				),
+				'warning'
+			);
 			return 'skipped';
 		}
 		if ( '' === $stored && '' !== $mp_id ) {

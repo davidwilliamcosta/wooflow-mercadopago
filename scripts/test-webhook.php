@@ -4,6 +4,33 @@ require __DIR__ . '/bootstrap-test.php';
 
 class WFMP_Logger { public static function log( $m, $l = 'info' ) {} }
 class WFMP_API { public static function webhook_secret(): string { return ''; } }
+class WFMP_Sync { public const META_ORDER_ID = '_mercadopago_order_id'; }
+
+$GLOBALS['wfmp_webhook_orders'] = array();
+$GLOBALS['wfmp_meta_lookups']   = 0;
+
+class WC_Order {
+	public function __construct( private int $id, private string $mp_id = '' ) {}
+	public function get_id(): int { return $this->id; }
+	public function get_mp_id(): string { return $this->mp_id; }
+}
+class WC_Order_Refund extends WC_Order {}
+
+function wc_get_order( int $id ): ?WC_Order {
+	return $GLOBALS['wfmp_webhook_orders'][ $id ] ?? null;
+}
+
+function wc_get_orders( array $args ): array {
+	++$GLOBALS['wfmp_meta_lookups'];
+	$want = (string) ( $args['meta_value'] ?? '' );
+	foreach ( $GLOBALS['wfmp_webhook_orders'] as $order ) {
+		if ( $order instanceof WC_Order && ! $order instanceof WC_Order_Refund && $want === $order->get_mp_id() ) {
+			return array( $order );
+		}
+	}
+	return array();
+}
+
 require dirname( __DIR__ ) . '/includes/class-webhook.php';
 
 // Segredo sintético: o real nunca entra no repositório.
@@ -47,5 +74,21 @@ check( 'type', $q['type'] ?? null, 'order' );
 check( 'valor codificado', WFMP_Webhook::parse_query( 'a=b%20c' )['a'], 'b c' );
 check( 'primeira ocorrência vence', WFMP_Webhook::parse_query( 'data.id=A&data.id=B' )['data.id'], 'A' );
 check( 'vazia', WFMP_Webhook::parse_query( '' ), array() );
+
+echo "busca do pedido (find_order)\n";
+$GLOBALS['wfmp_webhook_orders'] = array(
+	123 => new WC_Order( 123 ),
+	456 => new WC_Order( 456, 'ORD456' ),
+);
+
+check( 'referência numérica pura encontra pedido 123', WFMP_Webhook::find_order( array( 'id' => 'ORD_NEW', 'external_reference' => '123' ) )?->get_id(), 123 );
+check( 'referência 123-x não encontra pedido 123', WFMP_Webhook::find_order( array( 'id' => 'ORD_OTHER', 'external_reference' => '123-x' ) ), null );
+check( 'referência WC-123 não encontra pedido 123', WFMP_Webhook::find_order( array( 'id' => 'ORD_OTHER', 'external_reference' => 'WC-123' ) ), null );
+check( 'referência com zero à esquerda 0123 não encontra pedido 123', WFMP_Webhook::find_order( array( 'id' => 'ORD_OTHER', 'external_reference' => '0123' ) ), null );
+check( 'referência não numérica cai na busca por META_ORDER_ID', WFMP_Webhook::find_order( array( 'id' => 'ORD456', 'external_reference' => 'WC-123' ) )?->get_id(), 456 );
+check( 'referência vazia cai na busca por META_ORDER_ID', WFMP_Webhook::find_order( array( 'id' => 'ORD456', 'external_reference' => '' ) )?->get_id(), 456 );
+$GLOBALS['wfmp_meta_lookups'] = 0;
+check( 'referência e id vazios devolvem null sem consultar meta', WFMP_Webhook::find_order( array( 'id' => '', 'external_reference' => '' ) ), null );
+check( 'não consultou wc_get_orders com id vazio', $GLOBALS['wfmp_meta_lookups'], 0 );
 
 finish();

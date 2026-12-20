@@ -104,20 +104,24 @@ class WFMP_Webhook {
 	}
 
 	/** @param array<string,mixed> $mp */
-	private static function find_order( array $mp ): ?WC_Order {
-		$reference = preg_replace( '/\D/', '', (string) ( $mp['external_reference'] ?? '' ) );
-		if ( '' !== $reference ) {
+	public static function find_order( array $mp ): ?WC_Order {
+		$reference = (string) ( $mp['external_reference'] ?? '' );
+		if ( '' !== $reference && ctype_digit( $reference ) && (int) $reference > 0 && (string) (int) $reference === $reference ) {
 			$order = wc_get_order( (int) $reference );
 			if ( $order instanceof WC_Order && ! $order instanceof WC_Order_Refund ) {
 				return $order;
 			}
+		}
+		$mp_id = (string) ( $mp['id'] ?? '' );
+		if ( '' === $mp_id ) {
+			return null;
 		}
 		$found = wc_get_orders(
 			array(
 				'type'       => 'shop_order',
 				'limit'      => 1,
 				'meta_key'   => WFMP_Sync::META_ORDER_ID, // phpcs:ignore WordPress.DB.SlowDBQuery
-				'meta_value' => (string) ( $mp['id'] ?? '' ), // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_value' => $mp_id, // phpcs:ignore WordPress.DB.SlowDBQuery
 			)
 		);
 		return $found && $found[0] instanceof WC_Order ? $found[0] : null;

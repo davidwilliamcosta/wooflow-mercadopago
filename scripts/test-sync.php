@@ -355,4 +355,107 @@ check( 'falha da API ainda desagenda expiração', in_array( 305, WFMP_Pix_Expir
 
 WFMP_API::$transport = null;
 
+echo "posse e adoção da cobrança (belongs_to / apply)\n";
+$mp_pix_123 = array(
+	'id'                 => 'ORD123_PIX',
+	'external_reference' => '123',
+	'status'             => 'processed',
+	'status_detail'      => 'accredited',
+	'total_amount'       => '150.00',
+	'total_paid_amount'  => '150.00',
+	'transactions'       => array(
+		'payments' => array(
+			array(
+				'id'             => 'PAY123_PIX',
+				'paid_amount'    => '150.00',
+				'payment_method' => array( 'id' => 'pix', 'type' => 'bank_transfer' ),
+			),
+		),
+	),
+);
+
+$order_123 = new WC_Order( 123, 'pending', 150.00, 'dw_mercadopago_pix' );
+$order_123->save();
+
+// Referências inválidas (123-x, WC-123, vazia sem id guardado) não atualizam o pedido 123.
+$GLOBALS['wfmp_logs'] = array();
+$mp_ref_suffix        = array_merge( $mp_pix_123, array( 'external_reference' => '123-x' ) );
+check( 'belongs_to recusa 123-x', WFMP_Sync::belongs_to( $order_123, $mp_ref_suffix ), false );
+check( 'apply ignora 123-x', WFMP_Sync::apply( $order_123, $mp_ref_suffix, 'webhook' ), 'skipped' );
+check( 'pedido 123 continua pending após 123-x', $GLOBALS['wfmp_orders'][123]->get_status(), 'pending' );
+check( 'META_ORDER_ID não gravado após 123-x', $GLOBALS['wfmp_orders'][123]->get_meta( WFMP_Sync::META_ORDER_ID ), '' );
+check( 'nenhuma nota gravada na recusa 123-x', count( $GLOBALS['wfmp_orders'][123]->notes ), 0 );
+$last_log = end( $GLOBALS['wfmp_logs'] );
+check( 'log warning na recusa de referência', $last_log[0] ?? '', 'warning' );
+check( 'log traz pedido, id e motivo referência', str_contains( $last_log[1] ?? '', '123' ) && str_contains( $last_log[1] ?? '', 'ORD123_PIX' ) && str_contains( $last_log[1] ?? '', 'referência' ), true );
+
+$mp_ref_prefix = array_merge( $mp_pix_123, array( 'external_reference' => 'WC-123' ) );
+check( 'belongs_to recusa WC-123', WFMP_Sync::belongs_to( $order_123, $mp_ref_prefix ), false );
+check( 'apply ignora WC-123', WFMP_Sync::apply( $order_123, $mp_ref_prefix, 'webhook' ), 'skipped' );
+
+$mp_ref_empty = array_merge( $mp_pix_123, array( 'external_reference' => '' ) );
+check( 'belongs_to recusa referência vazia sem id guardado', WFMP_Sync::belongs_to( $order_123, $mp_ref_empty ), false );
+check( 'apply ignora referência vazia sem id guardado', WFMP_Sync::apply( $order_123, $mp_ref_empty, 'webhook' ), 'skipped' );
+
+// Adoção com valor diferente ou ausente.
+$GLOBALS['wfmp_logs'] = array();
+$mp_wrong_amount      = array_merge( $mp_pix_123, array( 'total_amount' => '149.99' ) );
+check( 'belongs_to recusa valor diferente', WFMP_Sync::belongs_to( $order_123, $mp_wrong_amount ), false );
+check( 'apply ignora valor diferente na adoção', WFMP_Sync::apply( $order_123, $mp_wrong_amount, 'webhook' ), 'skipped' );
+check( 'log traz motivo valor', str_contains( end( $GLOBALS['wfmp_logs'] )[1] ?? '', 'valor' ), true );
+check( 'nenhuma nota gravada na recusa de valor', count( $GLOBALS['wfmp_orders'][123]->notes ), 0 );
+
+$mp_missing_amount = $mp_pix_123;
+unset( $mp_missing_amount['total_amount'] );
+check( 'belongs_to recusa sem total_amount na adoção', WFMP_Sync::belongs_to( $order_123, $mp_missing_amount ), false );
+
+// Adoção com meio diferente.
+$GLOBALS['wfmp_logs'] = array();
+$mp_wrong_method      = $mp_pix_123;
+$mp_wrong_method['transactions']['payments'][0]['payment_method'] = array( 'id' => 'visa', 'type' => 'credit_card' );
+check( 'belongs_to recusa cartão em pedido Pix', WFMP_Sync::belongs_to( $order_123, $mp_wrong_method ), false );
+check( 'apply ignora meio diferente na adoção', WFMP_Sync::apply( $order_123, $mp_wrong_method, 'webhook' ), 'skipped' );
+check( 'log traz motivo meio', str_contains( end( $GLOBALS['wfmp_logs'] )[1] ?? '', 'meio' ), true );
+check( 'nenhuma nota gravada na recusa de meio', count( $GLOBALS['wfmp_orders'][123]->notes ), 0 );
+
+// Adoção correta para Pix, cartão (crédito/débito) e boleto.
+check( 'belongs_to aceita adoção Pix correta', WFMP_Sync::belongs_to( $order_123, $mp_pix_123 ), true );
+check( 'apply adota e confirma pedido Pix', WFMP_Sync::apply( $order_123, $mp_pix_123, 'webhook' ), 'paid' );
+check( 'META_ORDER_ID gravado na adoção', $GLOBALS['wfmp_orders'][123]->get_meta( WFMP_Sync::META_ORDER_ID ), 'ORD123_PIX' );
+check( 'pedido 123 marcado como processing na adoção', $GLOBALS['wfmp_orders'][123]->get_status(), 'processing' );
+
+$order_124_card = new WC_Order( 124, 'pending', 200.00, 'dw_mercadopago' );
+$mp_card_credit = array(
+	'id' => 'ORD124_C', 'external_reference' => '124', 'total_amount' => '200.00',
+	'transactions' => array( 'payments' => array( array( 'payment_method' => array( 'id' => 'visa', 'type' => 'credit_card' ) ) ) ),
+);
+$mp_card_debit = array(
+	'id' => 'ORD124_D', 'external_reference' => '124', 'total_amount' => '200.00',
+	'transactions' => array( 'payments' => array( array( 'payment_method' => array( 'id' => 'debvisa', 'type' => 'debit_card' ) ) ) ),
+);
+check( 'belongs_to aceita credit_card em dw_mercadopago', WFMP_Sync::belongs_to( $order_124_card, $mp_card_credit ), true );
+check( 'belongs_to aceita debit_card em dw_mercadopago', WFMP_Sync::belongs_to( $order_124_card, $mp_card_debit ), true );
+check( 'belongs_to recusa pix em dw_mercadopago', WFMP_Sync::belongs_to( $order_124_card, array_merge( $mp_pix_123, array( 'external_reference' => '124', 'total_amount' => '200.00' ) ) ), false );
+
+$order_125_boleto = new WC_Order( 125, 'pending', 75.00, 'dw_mercadopago_boleto' );
+$mp_boleto_125    = array(
+	'id' => 'ORD125_B', 'external_reference' => '125', 'total_amount' => '75.00',
+	'transactions' => array( 'payments' => array( array( 'payment_method' => array( 'id' => 'boleto', 'type' => 'ticket' ) ) ) ),
+);
+check( 'belongs_to aceita boleto em dw_mercadopago_boleto', WFMP_Sync::belongs_to( $order_125_boleto, $mp_boleto_125 ), true );
+check( 'belongs_to recusa pix em dw_mercadopago_boleto', WFMP_Sync::belongs_to( $order_125_boleto, array_merge( $mp_pix_123, array( 'external_reference' => '125', 'total_amount' => '75.00' ) ) ), false );
+
+// Pedido com id guardado segue como hoje (inclusive com referência vazia quando o id bate).
+$order_126 = new WC_Order( 126, 'on-hold', 90.00, 'dw_mercadopago_pix', array( WFMP_Sync::META_ORDER_ID => 'ORD126' ) );
+$order_126->save();
+$mp_126_empty_ref = array(
+	'id' => 'ORD126', 'external_reference' => '', 'status' => 'processed', 'status_detail' => 'accredited', 'total_paid_amount' => '90.00',
+	'transactions' => array( 'payments' => array( array( 'id' => 'PAY126', 'paid_amount' => '90.00' ) ) ),
+);
+check( 'belongs_to aceita referência vazia quando id guardado bate', WFMP_Sync::belongs_to( $order_126, $mp_126_empty_ref ), true );
+check( 'belongs_to recusa referência vazia quando id difere do guardado', WFMP_Sync::belongs_to( $order_126, array_merge( $mp_126_empty_ref, array( 'id' => 'ORD999' ) ) ), false );
+check( 'belongs_to recusa 126-x mesmo com id guardado igual', WFMP_Sync::belongs_to( $order_126, array_merge( $mp_126_empty_ref, array( 'external_reference' => '126-x' ) ) ), false );
+check( 'apply confirma pedido com id guardado e referência vazia', WFMP_Sync::apply( $order_126, $mp_126_empty_ref, 'webhook' ), 'paid' );
+check( 'pedido 126 foi para processing', $GLOBALS['wfmp_orders'][126]->get_status(), 'processing' );
+
 finish();
